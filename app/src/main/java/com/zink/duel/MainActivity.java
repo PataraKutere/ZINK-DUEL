@@ -16,13 +16,14 @@ public class MainActivity extends Activity {
    web.setHorizontalScrollBarEnabled(false);
    web.setVerticalScrollBarEnabled(false);
    setContentView(web);
-   if(android.os.Build.VERSION.SDK_INT>=30){
+   try { if(android.os.Build.VERSION.SDK_INT>=30){
     android.view.Display display=getDisplay();
     if(display!=null){android.view.Display.Mode current=display.getMode(),best=current;
      for(android.view.Display.Mode mode:display.getSupportedModes())if(mode.getPhysicalWidth()==current.getPhysicalWidth()&&mode.getPhysicalHeight()==current.getPhysicalHeight()&&mode.getRefreshRate()>best.getRefreshRate())best=mode;
      android.view.WindowManager.LayoutParams attrs=getWindow().getAttributes();attrs.preferredDisplayModeId=best.getModeId();getWindow().setAttributes(attrs);
     }
    }
+   } catch(RuntimeException | LinkageError e){android.util.Log.w("ZinkDuel","Optional refresh preference",e);}
    WebSettings s=web.getSettings();
    s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
    s.setAllowFileAccess(false);s.setAllowContentAccess(false);
