@@ -8,6 +8,20 @@ import android.widget.TextView;
 public class MainActivity extends Activity {
  private WebView web;
 
+ private static final String OFFLINE_PATH="/__native_offline__/index.html";
+ private boolean offlineFallback=false;
+ private boolean trustedUrl(Uri u){return "https".equals(u.getScheme())&&HOST.equals(u.getHost())&&(u.getPort()==-1||u.getPort()==443);}
+ private void openOffline(){
+  if(web==null||offlineFallback)return;offlineFallback=true;
+  web.stopLoading();web.loadUrl("https://"+HOST+OFFLINE_PATH+"?app=1&offline=1");
+ }
+ private WebResourceResponse offlineAsset(Uri u){
+  if(!trustedUrl(u)||!OFFLINE_PATH.equals(u.getPath()))return null;
+  try{return new WebResourceResponse("text/html","UTF-8",200,"OK",java.util.Collections.singletonMap("Cache-Control","no-store"),getAssets().open("offline/index.html"));}
+  catch(java.io.IOException e){return new WebResourceResponse("text/plain","UTF-8",503,"Unavailable",java.util.Collections.emptyMap(),new java.io.ByteArrayInputStream("Offline game unavailable".getBytes(java.nio.charset.StandardCharsets.UTF_8)));}
+ }
+
+
  private static final String LOCAL_TYPE="_zinkduel._tcp.";
  private android.net.nsd.NsdManager nsd;
  private android.net.nsd.NsdManager.DiscoveryListener discovery;
@@ -86,7 +100,12 @@ public class MainActivity extends Activity {
    s.setAllowFileAccess(false);s.setAllowContentAccess(false);
    s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
    web.setWebViewClient(new WebViewClient(){
-    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){Uri u=r.getUrl();return !"https".equals(u.getScheme())||!HOST.equals(u.getHost());}
+    @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){return "GET".equals(r.getMethod())?offlineAsset(r.getUrl()):null;}
+    @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame()&&trustedUrl(r.getUrl())&&!OFFLINE_PATH.equals(r.getUrl().getPath()))openOffline();}
+    @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){if(r.isForMainFrame()&&trustedUrl(r.getUrl())&&!OFFLINE_PATH.equals(r.getUrl().getPath())&&e.getStatusCode()>=500)openOffline();}
+    @Override public void onPageFinished(WebView v,String url){if(trustedUrl(Uri.parse(url))&&!OFFLINE_PATH.equals(Uri.parse(url).getPath()))offlineFallback=false;}
+
+    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){Uri u=r.getUrl();return !trustedUrl(u);}
     @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){showError("WebView grafik işlemi kapandı. Uygulamayı yeniden açın.");return true;}
    });
    web.setWebChromeClient(new WebChromeClient());
