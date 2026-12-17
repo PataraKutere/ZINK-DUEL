@@ -72,7 +72,24 @@ public class MainActivity extends Activity {
   };
   try{nsd.registerService(service,android.net.nsd.NsdManager.PROTOCOL_DNS_SD,registration);localHandler.postDelayed(expireLocal,60000);}catch(RuntimeException e){stopLocal();localEvent("error","Advertise unavailable");}
  }
- public final class LocalBridge {
+ 
+ private volatile LanRoom lanRoom;
+ private int lanEpoch=0;
+ private void stopLan(){lanEpoch++;LanRoom old=lanRoom;lanRoom=null;if(old!=null)old.close();}
+ private void startLan(){
+  stopLan();int epoch=lanEpoch;
+  try(java.io.InputStream in=getAssets().open("offline/index.html");java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream()){
+   byte[] buf=new byte[8192];for(int n;(n=in.read(buf))!=-1;)bytes.write(buf,0,n);
+   LanRoom room=new LanRoom(bytes.toByteArray(),(kind,value)->runOnUiThread(()->{if(lanEpoch==epoch&&localOrigin())localEvent(kind,value);}));
+   lanRoom=room;room.start();
+  }catch(Exception e){stopLan();localEvent("lan-error","Wi-Fi veya hotspot adresi bulunamadı");}
+ }
+public final class LocalBridge {
+  @JavascriptInterface public void hostLan(){runOnUiThread(()->{if(localOrigin())startLan();});}
+  @JavascriptInterface public void sendLan(String data){LanRoom r=lanRoom;if(r!=null&&data!=null&&data.length()<=262144)r.send(data);}
+  @JavascriptInterface public void stopLan(){runOnUiThread(()->{if(localOrigin())stopLan();});}
+  @JavascriptInterface public void copyLan(String value){if(value==null||value.length()>180)return;runOnUiThread(()->{if(localOrigin()){android.content.ClipboardManager c=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(c!=null)c.setPrimaryClip(android.content.ClipData.newPlainText("ZINK DUEL",value));}});}
+
   @JavascriptInterface public void scan(){runOnUiThread(()->{if(localOrigin())scanLocal();});}
   @JavascriptInterface public void advertise(String code){if(code!=null&&code.matches("[A-HJ-NP-Z2-9]{10}"))runOnUiThread(()->{if(localOrigin())advertiseLocal(code);});}
   @JavascriptInterface public void stop(){runOnUiThread(()->{if(localOrigin())stopLocal();});}
@@ -114,11 +131,11 @@ public class MainActivity extends Activity {
    web.post(()->applyImmersive());
   } catch(RuntimeException | LinkageError e){android.util.Log.e("ZinkDuel","Startup failure",e);showError("Açılış hatası: "+e.getClass().getSimpleName()+"\n"+String.valueOf(e.getMessage()));}
  }
- private void showError(String message){stopLocal();WebView old=web;web=null;TextView t=new TextView(this);t.setText(message);t.setTextSize(18);t.setPadding(32,32,32,32);setContentView(t);if(old!=null)try{old.destroy();}catch(RuntimeException ignored){}}
+ private void showError(String message){stopLan();stopLocal();WebView old=web;web=null;TextView t=new TextView(this);t.setText(message);t.setTextSize(18);t.setPadding(32,32,32,32);setContentView(t);if(old!=null)try{old.destroy();}catch(RuntimeException ignored){}}
  private void applyImmersive(){try{getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}catch(RuntimeException e){android.util.Log.w("ZinkDuel","Fullscreen",e);}}
  private void signal(String name){if(web!=null)try{web.evaluateJavascript("window.dispatchEvent(new Event('"+name+"'))",null);}catch(RuntimeException e){android.util.Log.w("ZinkDuel","Lifecycle",e);}}
  @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused)applyImmersive();else signal("duel-native-input-cancel");}
  @Override protected void onPause(){stopLocal();signal("duel-native-input-cancel");if(web!=null)web.onPause();super.onPause();}
  @Override protected void onResume(){super.onResume();if(web!=null){web.onResume();signal("duel-native-resume");}}
- @Override protected void onDestroy(){stopLocal();if(web!=null){web.destroy();web=null;}super.onDestroy();}
+ @Override protected void onDestroy(){stopLan();stopLocal();if(web!=null){web.destroy();web=null;}super.onDestroy();}
 }
