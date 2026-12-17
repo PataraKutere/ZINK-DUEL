@@ -12,6 +12,9 @@ public class MainActivity extends Activity {
   super.onCreate(state);
   try {
    web=new WebView(this);
+   web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+   web.setHorizontalScrollBarEnabled(false);
+   web.setVerticalScrollBarEnabled(false);
    setContentView(web);
    WebSettings s=web.getSettings();
    s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
