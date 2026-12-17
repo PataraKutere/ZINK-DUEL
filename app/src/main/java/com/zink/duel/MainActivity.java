@@ -7,6 +7,63 @@ import android.view.View;
 import android.widget.TextView;
 public class MainActivity extends Activity {
  private WebView web;
+
+ private static final String LOCAL_TYPE="_zinkduel._tcp.";
+ private android.net.nsd.NsdManager nsd;
+ private android.net.nsd.NsdManager.DiscoveryListener discovery;
+ private android.net.nsd.NsdManager.RegistrationListener registration;
+ private final java.util.Set<String> localRooms=new java.util.TreeSet<>();
+ private final android.os.Handler localHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+ private final Runnable expireLocal=()->stopLocal();
+ private void localEvent(String kind,String value){
+  if(web==null)return;
+  String script="window.dispatchEvent(new CustomEvent('zink-nearby-native',{detail:{kind:"+org.json.JSONObject.quote(kind)+",value:"+org.json.JSONObject.quote(value)+"}}))";
+  web.evaluateJavascript(script,null);
+ }
+ private boolean localOrigin(){
+  if(web==null||web.getUrl()==null)return false;
+  Uri u=Uri.parse(web.getUrl());return "https".equals(u.getScheme())&&HOST.equals(u.getHost())&&(u.getPort()==-1||u.getPort()==443);
+ }
+ private void stopLocal(){
+  localHandler.removeCallbacks(expireLocal);
+  android.net.nsd.NsdManager.DiscoveryListener d=discovery;discovery=null;
+  android.net.nsd.NsdManager.RegistrationListener r=registration;registration=null;
+  if(nsd!=null){if(d!=null)try{nsd.stopServiceDiscovery(d);}catch(RuntimeException ignored){}if(r!=null)try{nsd.unregisterService(r);}catch(RuntimeException ignored){}}
+  localRooms.clear();
+ }
+ private void publishRooms(){localEvent("rooms",new org.json.JSONArray(localRooms).toString());}
+ private void scanLocal(){
+  stopLocal();nsd=(android.net.nsd.NsdManager)getSystemService(NSD_SERVICE);
+  if(nsd==null){localEvent("error","NSD unavailable");return;}
+  discovery=new android.net.nsd.NsdManager.DiscoveryListener(){
+   public void onDiscoveryStarted(String type){runOnUiThread(()->{if(discovery==this)localEvent("scan","started");});}
+   public void onDiscoveryStopped(String type){}
+   public void onStartDiscoveryFailed(String type,int error){runOnUiThread(()->{if(discovery==this){stopLocal();localEvent("error","Discovery "+error);}});}
+   public void onStopDiscoveryFailed(String type,int error){}
+   public void onServiceFound(android.net.nsd.NsdServiceInfo info){runOnUiThread(()->{if(discovery!=this)return;String name=info.getServiceName();if(name!=null&&name.matches("ZINK-[A-HJ-NP-Z2-9]{10}")){localRooms.add(name.substring(5));publishRooms();}});}
+   public void onServiceLost(android.net.nsd.NsdServiceInfo info){runOnUiThread(()->{if(discovery!=this)return;String name=info.getServiceName();if(name!=null&&name.matches("ZINK-[A-HJ-NP-Z2-9]{10}")){localRooms.remove(name.substring(5));publishRooms();}});}
+  };
+  try{nsd.discoverServices(LOCAL_TYPE,android.net.nsd.NsdManager.PROTOCOL_DNS_SD,discovery);localHandler.postDelayed(expireLocal,60000);}catch(RuntimeException e){stopLocal();localEvent("error","Discovery unavailable");}
+ }
+ private void advertiseLocal(String code){
+  stopLocal();nsd=(android.net.nsd.NsdManager)getSystemService(NSD_SERVICE);
+  if(nsd==null){localEvent("error","NSD unavailable");return;}
+  android.net.nsd.NsdServiceInfo service=new android.net.nsd.NsdServiceInfo();
+  service.setServiceName("ZINK-"+code);service.setServiceType(LOCAL_TYPE);service.setPort(443);
+  registration=new android.net.nsd.NsdManager.RegistrationListener(){
+   public void onServiceRegistered(android.net.nsd.NsdServiceInfo info){runOnUiThread(()->{if(registration!=this){try{nsd.unregisterService(this);}catch(RuntimeException ignored){}return;}if(!("ZINK-"+code).equals(info.getServiceName())){stopLocal();localEvent("error","Room name conflict");}else localEvent("advertise","started");});}
+   public void onServiceUnregistered(android.net.nsd.NsdServiceInfo info){}
+   public void onRegistrationFailed(android.net.nsd.NsdServiceInfo info,int error){runOnUiThread(()->{if(registration==this){stopLocal();localEvent("error","Advertise "+error);}});}
+   public void onUnregistrationFailed(android.net.nsd.NsdServiceInfo info,int error){}
+  };
+  try{nsd.registerService(service,android.net.nsd.NsdManager.PROTOCOL_DNS_SD,registration);localHandler.postDelayed(expireLocal,60000);}catch(RuntimeException e){stopLocal();localEvent("error","Advertise unavailable");}
+ }
+ public final class LocalBridge {
+  @JavascriptInterface public void scan(){runOnUiThread(()->{if(localOrigin())scanLocal();});}
+  @JavascriptInterface public void advertise(String code){if(code!=null&&code.matches("[A-HJ-NP-Z2-9]{10}"))runOnUiThread(()->{if(localOrigin())advertiseLocal(code);});}
+  @JavascriptInterface public void stop(){runOnUiThread(()->{if(localOrigin())stopLocal();});}
+ }
+
  private static final String HOST="zink-duel.28berat28.workers.dev";
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
@@ -33,15 +90,16 @@ public class MainActivity extends Activity {
     @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){showError("WebView grafik işlemi kapandı. Uygulamayı yeniden açın.");return true;}
    });
    web.setWebChromeClient(new WebChromeClient());
+   web.addJavascriptInterface(new LocalBridge(),"ZinkLocal");
    web.loadUrl("https://"+HOST+"/?app=1");
    web.post(()->applyImmersive());
   } catch(RuntimeException | LinkageError e){android.util.Log.e("ZinkDuel","Startup failure",e);showError("Açılış hatası: "+e.getClass().getSimpleName()+"\n"+String.valueOf(e.getMessage()));}
  }
- private void showError(String message){WebView old=web;web=null;TextView t=new TextView(this);t.setText(message);t.setTextSize(18);t.setPadding(32,32,32,32);setContentView(t);if(old!=null)try{old.destroy();}catch(RuntimeException ignored){}}
+ private void showError(String message){stopLocal();WebView old=web;web=null;TextView t=new TextView(this);t.setText(message);t.setTextSize(18);t.setPadding(32,32,32,32);setContentView(t);if(old!=null)try{old.destroy();}catch(RuntimeException ignored){}}
  private void applyImmersive(){try{getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}catch(RuntimeException e){android.util.Log.w("ZinkDuel","Fullscreen",e);}}
  private void signal(String name){if(web!=null)try{web.evaluateJavascript("window.dispatchEvent(new Event('"+name+"'))",null);}catch(RuntimeException e){android.util.Log.w("ZinkDuel","Lifecycle",e);}}
  @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused)applyImmersive();else signal("duel-native-input-cancel");}
- @Override protected void onPause(){signal("duel-native-input-cancel");if(web!=null)web.onPause();super.onPause();}
+ @Override protected void onPause(){stopLocal();signal("duel-native-input-cancel");if(web!=null)web.onPause();super.onPause();}
  @Override protected void onResume(){super.onResume();if(web!=null){web.onResume();signal("duel-native-resume");}}
- @Override protected void onDestroy(){if(web!=null){web.destroy();web=null;}super.onDestroy();}
+ @Override protected void onDestroy(){stopLocal();if(web!=null){web.destroy();web=null;}super.onDestroy();}
 }
