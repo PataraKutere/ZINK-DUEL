@@ -10,6 +10,7 @@ import javax.microedition.khronos.opengles.GL10;
 public final class NativeRenderView extends GLSurfaceView {
     private volatile float yaw=0f, pitch=0f;
     private float lastX,lastY;
+    private final float lookSensitivity;
     private int lookPointer=-1;
     private volatile float cameraX=0f,cameraZ=2.4f;
     private volatile int objectCount=35;
@@ -44,7 +45,7 @@ public final class NativeRenderView extends GLSurfaceView {
     @Override public boolean onTouchEvent(android.view.MotionEvent event){
         int action=event.getActionMasked();
         if(action==android.view.MotionEvent.ACTION_DOWN){lookPointer=event.getPointerId(0);lastX=event.getX();lastY=event.getY();return true;}
-        if(action==android.view.MotionEvent.ACTION_MOVE){int i=event.findPointerIndex(lookPointer);if(i>=0){float x=event.getX(i),y=event.getY(i);yaw=(yaw+(x-lastX)*0.006f)%(float)(2*Math.PI);pitch=Math.max(-1.4f,Math.min(1.4f,pitch+(y-lastY)*0.006f));lastX=x;lastY=y;}return true;}
+        if(action==android.view.MotionEvent.ACTION_MOVE){int i=event.findPointerIndex(lookPointer);if(i>=0){float x=event.getX(i),y=event.getY(i);yaw=(yaw+(x-lastX)*lookSensitivity)%(float)(2*Math.PI);pitch=Math.max(-1.4f,Math.min(1.4f,pitch+(y-lastY)*lookSensitivity));lastX=x;lastY=y;}return true;}
         if(action==android.view.MotionEvent.ACTION_CANCEL||action==android.view.MotionEvent.ACTION_UP||(action==android.view.MotionEvent.ACTION_POINTER_UP&&event.getPointerId(event.getActionIndex())==lookPointer))lookPointer=-1;
         return true;
     }
@@ -57,6 +58,7 @@ public final class NativeRenderView extends GLSurfaceView {
     public interface FrameListener { void onFps(float fps); }
     public NativeRenderView(Context context, FrameListener listener) {
         super(context);
+        lookSensitivity=0.006f/Math.max(1f,getResources().getDisplayMetrics().density);
         setEGLContextClientVersion(3);
         setEGLConfigChooser(8,8,8,8,24,0);
         setPreserveEGLContextOnPause(true);
