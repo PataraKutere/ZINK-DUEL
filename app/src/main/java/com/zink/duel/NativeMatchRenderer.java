@@ -19,6 +19,7 @@ final class NativeMatchRenderer implements GLSurfaceView.Renderer {
     private final int[] buffers=new int[5],vaos=new int[5],attrs=new int[4],counts=new int[5];
     private final NativeMatchPackets.Mesh[] uploaded=new NativeMatchPackets.Mesh[6];
     private int program,texture,width,height,requestedInterval=-1;
+    private int lightWidth,lightHeight;
     private int uEye,uRight,uForward,uUp,uFocal,uScene,uModel,uOffset,uTime,uSun,uTint,uFog,uAmbient,uLight;
     volatile boolean ready,failed,vsync;
     volatile int lastDrawn,swapInterval=-1,drawCount;
@@ -37,7 +38,7 @@ final class NativeMatchRenderer implements GLSurfaceView.Renderer {
     private int uniform(String name){return GLES30.glGetUniformLocation(program,name);}
     private void fail(Exception e){failed=true;ready=false;android.util.Log.e("ZinkNativeMatch","GLES match fallback",e);}
     @Override public void onSurfaceCreated(GL10 unused,EGLConfig config){
-        ready=false;lastDrawn=0;lastDrawNanos=0;requestedInterval=-1;swapInterval=-1;
+        ready=false;lightWidth=0;lightHeight=0;lastDrawn=0;lastDrawNanos=0;requestedInterval=-1;swapInterval=-1;
         java.util.Arrays.fill(uploaded,null);java.util.Arrays.fill(counts,0);
         try{
             int vert=shader(GLES30.GL_VERTEX_SHADER,read("match.vert")),frag=shader(GLES30.GL_FRAGMENT_SHADER,read("match.frag"));
@@ -69,7 +70,7 @@ final class NativeMatchRenderer implements GLSurfaceView.Renderer {
             interval();NativeMatchPackets.Frame f=latest.get();if(f==null)return;
             GLES30.glViewport(0,0,width,height);GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT|GLES30.GL_DEPTH_BUFFER_BIT);GLES30.glUseProgram(program);
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0);GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,texture);GLES30.glUniform1i(uLight,0);
-            NativeMatchPackets.Mesh light=f.meshes[5];if(uploaded[5]!=light){GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D,0,GLES30.GL_RGBA,f.width,f.height,0,GLES30.GL_RGBA,GLES30.GL_UNSIGNED_BYTE,light.data.duplicate());uploaded[5]=light;}
+            NativeMatchPackets.Mesh light=f.meshes[5];if(uploaded[5]!=light){if(lightWidth!=f.width||lightHeight!=f.height){GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D,0,GLES30.GL_RGBA,f.width,f.height,0,GLES30.GL_RGBA,GLES30.GL_UNSIGNED_BYTE,light.data.duplicate());lightWidth=f.width;lightHeight=f.height;}else{GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D,0,0,0,f.width,f.height,GLES30.GL_RGBA,GLES30.GL_UNSIGNED_BYTE,light.data.duplicate());}uploaded[5]=light;}
             GLES30.glUniform1f(uTime,f.time);GLES30.glUniform3fv(uSun,1,f.light,0);GLES30.glUniform3fv(uTint,1,f.light,3);GLES30.glUniform3fv(uFog,1,f.light,6);GLES30.glUniform1f(uAmbient,f.light[9]);
             GLES30.glUniform1f(uScene,1);cam(f.camera);model(null);draw(f,0);if(f.enemy!=null){model(f.enemy);draw(f,1);model(null);}draw(f,2);draw(f,3);
             if(f.gun!=null){GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT);GLES30.glUniform1f(uScene,0);cam(GUNCAM);GLES30.glUniform2fv(uFocal,1,f.gun,12);model(f.gun);draw(f,4);}
