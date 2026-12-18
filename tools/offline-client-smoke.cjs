@@ -32,7 +32,7 @@ for(const [a,b] of [['function pacedFrame','function frameTimingSummary'],['func
 for(const hz of [30,60,90,120,144,165,240]){
  let tick={last:0,period:16.67,skip:false};for(let i=1;i<=hz*4;i++){tick=perf.pacedFrame(i*1000/hz,tick,false);assert(tick.draw)}
 }
-assert(script.includes("pacedFrame(now,frameClock,navigator.maxTouchPoints===0&&"));
+assert(script.includes("pacedFrame(now,frameClock,false)"),"offline gameplay must not skip native display callbacks");
 assert(perf.directOverlay('performance',.65,true,false));assert(!perf.directOverlay('quality',1,true,false));assert(!perf.directOverlay('auto',1,true,false));assert(!perf.directOverlay('auto',.55,true,true));
 let scale=1,pressure={low:0};for(let j=0;j<5;j++)scale=perf.graphicsStep(scale,perf.sustainedFramePressure(pressure,30),0).scale;
 assert.equal(scale,.55);assert.equal(perf.mobileTuning('auto',scale,true).budget,760000);

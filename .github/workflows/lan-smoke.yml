@@ -7,6 +7,8 @@ on:
       - 'app/src/main/java/com/zink/duel/LanGuest.java'
       - 'tools/LanRoomSmoke.java'
       - 'tools/offline-client-smoke.cjs'
+      - 'tools/account-sync-smoke.mjs'
+      - 'worker/worker.mjs'
       - 'tools/mobile-ui-smoke.py'
       - 'tools/nearby-protocol-smoke.cjs'
       - 'tools/nearby-wire-smoke.cjs'
@@ -31,6 +33,7 @@ jobs:
         with:
           node-version: '22'
       - run: |
+          node tools/account-sync-smoke.mjs
           node tools/offline-client-smoke.cjs
           node tools/nearby-protocol-smoke.cjs
       - run: |

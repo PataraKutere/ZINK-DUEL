@@ -19,12 +19,13 @@ const call=async d=>{let r=await api.authRegistry(st,d);return {status:r.status,
 const prefs={controls:{sens:1.5},menu:{},extras:{soundOn:false}},guest=api.randomHex(),ip='test-a';
 let r=await call({action:'register',token:guest,username:'Tester',password:'test-password-1',prefs,ip});
 assert.equal(r.status,200);assert.equal(r.profile.loginName,'tester');assert.equal(r.profile.credentials,undefined);assert.equal(await api.authResolve(st,r.token),guest);assert.equal(await api.authResolve(st,guest),null);assert.equal(JSON.stringify(data.get('p:'+guest)).includes('test-password-1'),false);
-const session=r.token;
+const session=r.token,owner=r.profile.profileRef;
 assert.equal((await call({action:'register',token:api.randomHex(),username:'tester',password:'test-password-2',prefs,ip})).status,409);
 assert.equal((await call({action:'loginPassword',token:api.randomHex(),username:'tester',password:'wrong-password',ip})).status,401);
 r=await call({action:'loginPassword',token:api.randomHex(),username:'tester',password:'test-password-1',ip});assert.equal(r.status,200);assert.notEqual(r.token,session);assert.equal(r.profile.prefs.extras.soundOn,false);
-r=await call({action:'save',token:guest,revision:0,prefs:{...prefs,controls:{sens:2}}});assert.equal(r.revision,1);
-r=await call({action:'save',token:guest,revision:0,prefs});assert.equal(r.status,409);assert.equal(r.profile.prefs.controls.sens,2);
+r=await call({action:'save',token:guest,owner,revision:0,prefs:{...prefs,controls:{sens:2}}});assert.equal(r.revision,1);
+r=await call({action:'save',token:guest,owner,revision:0,prefs});assert.equal(r.status,409);assert.equal(r.profile.prefs.controls.sens,2);
+assert.equal((await call({action:'save',token:guest,owner:'other-profile',revision:1,prefs})).status,403);
 await call({action:'logout',raw:session});assert.notEqual(await api.authResolve(st,session),guest);
 const old=api.randomHex();r=await call({action:'create',token:old,prefs,ip:'legacy'});let legacyKey=r.key;data.get('p:'+old).elo=1500;
 r=await call({action:'migrate',token:api.randomHex(),key:legacyKey,username:'OldUser',password:'new-password-1',prefs,ip:'legacy'});assert.equal(r.status,200);assert.equal(r.profile.elo,1500);assert.equal(await api.authResolve(st,old),null);assert.equal((await call({action:'login',token:api.randomHex(),key:legacyKey,ip:'legacy'})).status,401);
