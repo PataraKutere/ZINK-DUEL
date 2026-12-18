@@ -15,7 +15,7 @@ public final class NativeBenchmarkActivity extends Activity {
   fps.setTextColor(0xffffffff);fps.setTextSize(20);fps.setPadding(24,16,24,16);
   fps.setText("Native GLES 3 • measuring");
   fps.setBackgroundColor(0x99000000);
-  surface=new NativeRenderView(this,value->fps.setText(String.format(java.util.Locale.US,"Native GLES 3 • %.1f FPS | Display %.1f Hz | %.2f ms",value,getWindowManager().getDefaultDisplay().getRefreshRate(),1000f/Math.max(value,0.01f))));
+  surface=new NativeRenderView(this,value->fps.setText(String.format(java.util.Locale.US,"Native GLES 3 • %.1f FPS | Display %.1f Hz | %.2f ms | HP %d | Hits %d | Kills %d",value,getWindowManager().getDefaultDisplay().getRefreshRate(),1000f/Math.max(value,0.01f),surface.getTargetHp(),surface.getHitCount(),surface.getKillCount())));
   root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
   View cross=new View(this){private final android.graphics.Paint paint=new android.graphics.Paint(3);@Override protected void onDraw(android.graphics.Canvas c){super.onDraw(c);paint.setColor(0xffe6ffff);paint.setStrokeWidth(2f*getResources().getDisplayMetrics().density);float x=getWidth()/2f,y=getHeight()/2f; c.drawLine(x-15,y,x-5,y,paint);c.drawLine(x+5,y,x+15,y,paint);c.drawLine(x,y-15,x,y-5,paint);c.drawLine(x,y+5,x,y+15,paint);}};
   root.addView(cross,new FrameLayout.LayoutParams(48,48,Gravity.CENTER));
