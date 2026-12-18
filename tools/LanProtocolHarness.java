@@ -23,21 +23,18 @@ public final class LanProtocolHarness {
    var response=client.send(HttpRequest.newBuilder(URI.create(room.url())).GET().build(),HttpResponse.BodyHandlers.ofByteArray());
    if(response.statusCode()!=200||!Arrays.equals(page,response.body())||!response.headers().firstValue("Content-Security-Policy").orElse("").contains("default-src 'none'"))throw new AssertionError("offline page integrity or CSP");
    emit("page-verified",Integer.toString(page.length));
-   final java.util.concurrent.atomic.AtomicReference<WebSocket> guest=new java.util.concurrent.atomic.AtomicReference<>();
+   final java.util.concurrent.atomic.AtomicReference<LanGuest> guest=new java.util.concurrent.atomic.AtomicReference<>();
    for(String line;(line=input.readLine())!=null;){
     String[] m=line.split("\t",2);
     if(m[0].equals("connect")){
-     client.newWebSocketBuilder().header("Origin",room.origin()).buildAsync(URI.create(room.origin().replace("http:","ws:")+"/socket/"+room.serviceToken()),new WebSocket.Listener(){
-      final StringBuilder text=new StringBuilder();
-      public void onOpen(WebSocket ws){guest.set(ws);emit("guest-open","");ws.request(1);}
-      public CompletionStage<?> onText(WebSocket ws,CharSequence data,boolean last){text.append(data);if(last){emit("guest-message",text.toString());text.setLength(0);}ws.request(1);return CompletableFuture.completedFuture(null);}
-      public CompletionStage<?> onClose(WebSocket ws,int status,String reason){emit("guest-close",Integer.toString(status));return CompletableFuture.completedFuture(null);}
-      public void onError(WebSocket ws,Throwable error){emit("guest-error",error.toString());}
-     }).exceptionally(error->{emit("guest-error",error.toString());return null;});
+     String c=room.code(),formatted=c.substring(0,3)+"-"+c.substring(3,6)+"-"+c.substring(6);
+     LanCode decoded=LanCode.parse(formatted.toLowerCase(Locale.ROOT));
+     if(!decoded.address.isLoopbackAddress()||decoded.port!=room.port()||!decoded.value.equals(c))throw new AssertionError("short code round trip");
+     LanGuest g=new LanGuest(decoded,(kind,value)->emit(kind.replace("lan-","guest-"),value));guest.set(g);g.start();
     }else if(m[0].equals("approve"))room.approve();
     else if(m[0].equals("host-send")){if(!room.send(decode(m[1])))emit("transport-error","host send rejected");}
-    else if(m[0].equals("guest-send")){WebSocket ws=guest.get();if(ws==null)emit("transport-error","guest not connected");else ws.sendText(decode(m[1]),true).get(2,TimeUnit.SECONDS);}
-    else if(m[0].equals("guest-close")){WebSocket ws=guest.get();if(ws!=null)ws.sendClose(1000,"done").get(2,TimeUnit.SECONDS);}
+    else if(m[0].equals("guest-send")){LanGuest g=guest.get();if(g==null||!g.send(decode(m[1])))emit("transport-error","guest not connected");}
+    else if(m[0].equals("guest-close")){LanGuest g=guest.get();if(g!=null)g.close();}
     else if(m[0].equals("stop"))break;
    }
   }

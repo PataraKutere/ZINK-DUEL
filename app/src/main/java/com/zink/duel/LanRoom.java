@@ -14,6 +14,7 @@ final class LanRoom implements AutoCloseable {
  private final byte[] page;
  private final Events events;
  private final String token;
+ private final LanCode roomCode;
  private final ServerSocket server;
  private final String address;
  private final ExecutorService pool=Executors.newFixedThreadPool(3);
@@ -26,13 +27,13 @@ final class LanRoom implements AutoCloseable {
  private final CountDownLatch approval=new CountDownLatch(1);
  synchronized void approve(){if(!closed&&peer!=null){approved=true;approval.countDown();}}
  void reject(){approval.countDown();close();}
- private final long expires=System.currentTimeMillis()+120000;
+ private final long expires=System.currentTimeMillis()+300000;
  LanRoom(byte[] page, Events events)throws Exception {this(page,events,pickAddress());}
  LanRoom(byte[] page, Events events, InetAddress ip)throws Exception {
   this.page=page;this.events=events;
   byte[] secret=new byte[18];new SecureRandom().nextBytes(secret);token=Base64.getUrlEncoder().withoutPadding().encodeToString(secret);
   if(ip==null)throw new IOException("No Wi-Fi IPv4 address");
-  address=ip.getHostAddress();server=new ServerSocket();server.bind(new InetSocketAddress(ip,0),4);server.setSoTimeout(1000);
+  address=ip.getHostAddress();ServerSocket bound=null;for(int p=LanCode.BASE_PORT;p<LanCode.BASE_PORT+LanCode.PORT_COUNT;p++){ServerSocket candidate=new ServerSocket();try{candidate.setReuseAddress(true);candidate.bind(new InetSocketAddress(ip,p),4);bound=candidate;break;}catch(IOException e){try{candidate.close();}catch(IOException ignored){}}}if(bound==null)throw new IOException("No LAN port available");server=bound;server.setSoTimeout(1000);roomCode=LanCode.create(ip,server.getLocalPort());
  }
  private static InetAddress pickAddress()throws Exception{
   Enumeration<NetworkInterface> all=NetworkInterface.getNetworkInterfaces();if(all==null)return null;
@@ -45,6 +46,7 @@ final class LanRoom implements AutoCloseable {
  String url(){return "http://"+address+":"+server.getLocalPort()+"/join/"+token;}
  boolean canInvite(){return !closed&&peer==null&&System.currentTimeMillis()<expires;}
  String serviceToken(){return token;}
+ String code(){return roomCode.value;}
  int port(){return server.getLocalPort();}
  String origin(){return "http://"+address+":"+server.getLocalPort();}
  void start(){events.event("lan-url",url());pool.execute(this::acceptLoop);}
@@ -65,7 +67,7 @@ final class LanRoom implements AutoCloseable {
    Map<String,String> h=new HashMap<>();for(int i=1;i<lines.length;i++){int c=lines[i].indexOf(':');if(c>0)h.put(lines[i].substring(0,c).toLowerCase(Locale.ROOT),lines[i].substring(c+1).trim());}
    String target=first[1].split("\\?",2)[0];if(!Objects.equals(h.get("host"),address+":"+server.getLocalPort()))return;
    if(target.equals("/join/"+token)){http(out,200,"OK","text/html;charset=UTF-8",page);return;}
-   if(!target.equals("/socket/"+token)||!origin().equals(h.get("origin"))||!"websocket".equalsIgnoreCase(h.get("upgrade"))||!"13".equals(h.get("sec-websocket-version"))) {http(out,404,"Not Found","text/plain",new byte[0]);return;}
+   if((!target.equals("/socket/"+token)&&!target.equals("/native/"+roomCode.value))||!origin().equals(h.get("origin"))||!"websocket".equalsIgnoreCase(h.get("upgrade"))||!"13".equals(h.get("sec-websocket-version"))) {http(out,404,"Not Found","text/plain",new byte[0]);return;}
    String key=h.get("sec-websocket-key");if(key==null||Base64.getDecoder().decode(key).length!=16)return;
    synchronized(this){if(closed||peer!=null){http(out,409,"Conflict","text/plain",new byte[0]);return;}peer=s;attached=true;}
    events.event("lan-request",s.getInetAddress().getHostAddress());if(!approval.await(25,TimeUnit.SECONDS)||!approved||closed){http(out,403,"Forbidden","text/plain",new byte[0]);return;}

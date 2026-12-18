@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - 'app/src/main/java/com/zink/duel/LanRoom.java'
+      - 'app/src/main/java/com/zink/duel/LanCode.java'
+      - 'app/src/main/java/com/zink/duel/LanGuest.java'
       - 'tools/LanRoomSmoke.java'
       - 'tools/offline-client-smoke.cjs'
       - 'tools/nearby-protocol-smoke.cjs'
@@ -32,6 +34,6 @@ jobs:
           node tools/nearby-protocol-smoke.cjs
       - run: |
           mkdir -p /tmp/zink-lan-test
-          javac -encoding UTF-8 -d /tmp/zink-lan-test app/src/main/java/com/zink/duel/LanRoom.java tools/LanRoomSmoke.java tools/LanProtocolHarness.java
+          javac -encoding UTF-8 -d /tmp/zink-lan-test app/src/main/java/com/zink/duel/LanRoom.java app/src/main/java/com/zink/duel/LanCode.java app/src/main/java/com/zink/duel/LanGuest.java tools/LanRoomSmoke.java tools/LanProtocolHarness.java
           java -cp /tmp/zink-lan-test com.zink.duel.LanRoomSmoke
           node tools/nearby-wire-smoke.cjs /tmp/zink-lan-test

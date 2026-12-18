@@ -16,3 +16,14 @@ console.log('PASS movement prediction forward, collision, strafe and pending inp
 const native=fs.readFileSync('app/src/main/java/com/zink/duel/MainActivity.java','utf8');
 assert(/public void stopLan\(\)\{runOnUiThread\(\(\)->\{if\(localOrigin\(\)\)MainActivity\.this\.stopLan\(\);/.test(native));
 console.log('PASS bridge stops outer LAN room without recursion');
+
+const uiStart=script.indexOf('function nearbyInviteUi'),uiEnd=script.indexOf('function nearbyStatus',uiStart);
+const nodes=new Map();let stops=0,removed=false;
+const ui={window:{ZinkLocal:{stopLanScan(){stops++},stopLan(){stops++},stop(){stops++}}},screen:'menu',nearbySession:null,clearTimeout,clearInterval,$:id=>nodes.get(id),lobby(){throw Error('menu must not reload')}};
+for(let id of ['nearbyPanel','nearbyAdmission','nearbyHostInvite','nearbyCancelJoin','nearbyRoomCode'])nodes.set(id,{hidden:false,remove(){removed=true;nodes.delete(id)}});
+ui.nearbySession={dc:{close(){assert.equal(ui.nearbySession,null);stops++}}};vm.createContext(ui);vm.runInContext(script.slice(uiStart,uiEnd),ui);
+assert.equal(ui.window.duelNativeBack(),true);assert(removed);assert.equal(ui.nearbySession,null);assert.equal(stops,4);assert.equal(ui.window.duelNativeBack(),false);
+assert(!native.includes('Intent.ACTION_VIEW'),'LAN join must not launch a browser');
+assert(native.includes('public void joinLan(String code,String version)'));
+assert(script.includes("window.ZinkLocal.joinLan(code,'0.474.0')"));
+console.log('PASS native close/back removes panel and cancels transport; APK join stays in app');

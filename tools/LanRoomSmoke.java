@@ -15,6 +15,8 @@ public final class LanRoomSmoke {
   }
  }
  public static void main(String[] args)throws Exception{
+  for(String ip:new String[]{"10.0.0.1","10.255.255.255","172.16.0.0","172.31.255.255","192.168.0.0","192.168.255.255"})for(int port=LanCode.BASE_PORT;port<LanCode.BASE_PORT+4;port++){LanCode c=LanCode.create(InetAddress.getByName(ip),port),d=LanCode.parse(c.value);if(c.value.length()!=9||!c.address.equals(d.address)||c.port!=d.port)throw new AssertionError("short code round trip");}
+  check(true,"9 character private IPv4 room code round trips");
   BlockingQueue<String> events=new LinkedBlockingQueue<>(),received=new LinkedBlockingQueue<>();
   try(LanRoom room=new LanRoom("<html>offline-test</html>".getBytes(StandardCharsets.UTF_8),(kind,value)->events.add(kind+":"+value),InetAddress.getByName("127.0.0.1"))){
    room.start();check(room.canInvite(),"active host can show invite");HttpClient client=HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(3)).build();
@@ -23,6 +25,7 @@ public final class LanRoomSmoke {
    String path="/socket/"+room.serviceToken();
    check(raw(room.origin(),path,"http://wrong.example").contains("404"),"wrong origin rejected");
    check(raw(room.origin(),"/socket/invalid",room.origin()).contains("404"),"wrong token rejected");
+   check(raw(room.origin(),"/native/"+room.code().substring(0,8)+(room.code().endsWith("A")?"B":"A"),room.origin()).contains("404"),"wrong native room code rejected");
    room.approve(); // A premature approval must not authorize a future guest.
    CompletableFuture<WebSocket> pending=client.newWebSocketBuilder().header("Origin",room.origin()).buildAsync(URI.create(room.origin().replace("http:","ws:")+path),new WebSocket.Listener(){
     public void onOpen(WebSocket socket){socket.request(1);}
