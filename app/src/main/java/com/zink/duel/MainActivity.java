@@ -136,15 +136,42 @@ public class MainActivity extends Activity {
   android.content.Intent i=new android.content.Intent(android.content.Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(android.content.Intent.EXTRA_TEXT,room.url());startActivity(android.content.Intent.createChooser(i,"Yerel oda adresi"));
  }
 
+ private android.app.AlertDialog lanQrDialog;
+ private void dismissLanQr(){
+  android.app.AlertDialog dialog=lanQrDialog;lanQrDialog=null;
+  if(dialog!=null&&dialog.isShowing())dialog.dismiss();
+ }
+ private void showLanQr(){
+  LanRoom room=lanRoom;if(room==null||!room.canInvite())return;
+  dismissLanQr();
+  try{
+   com.google.zxing.common.BitMatrix matrix=LanInviteQr.encode(room.url());
+   int size=matrix.getWidth();int[] pixels=new int[size*size];
+   for(int y=0;y<size;y++)for(int x=0;x<size;x++)pixels[y*size+x]=matrix.get(x,y)?android.graphics.Color.BLACK:android.graphics.Color.WHITE;
+   android.graphics.Bitmap bitmap=android.graphics.Bitmap.createBitmap(pixels,size,size,android.graphics.Bitmap.Config.ARGB_8888);
+   android.widget.ImageView image=new android.widget.ImageView(this);
+   image.setImageBitmap(bitmap);image.setContentDescription("Yerel oda bağlantısı QR kodu");image.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);image.setBackgroundColor(android.graphics.Color.WHITE);
+   float density=getResources().getDisplayMetrics().density;
+   int dp=Math.max(124,Math.min(232,getResources().getConfiguration().screenHeightDp-152));
+   int side=Math.round(dp*density),padding=Math.round(16*density);
+   android.widget.LinearLayout content=new android.widget.LinearLayout(this);
+   content.setOrientation(android.widget.LinearLayout.HORIZONTAL);content.setGravity(android.view.Gravity.CENTER_VERTICAL);content.setPadding(padding,padding,padding,padding);
+   content.addView(image,new android.widget.LinearLayout.LayoutParams(side,side));
+   android.widget.TextView label=new android.widget.TextView(this);label.setPadding(padding,0,0,0);label.setText("Aynı Wi-Fi / hotspot ağına bağlan.\n\nArkadaşın iPhone kamerası veya Android QR okuyucusu ile kodu taratsın. Açılan sayfadan yerel odaya katılsın.\n\nBağlantı isteği gelince burada onayla.\n\n"+room.url());
+   label.setTextSize(14);content.addView(label,new android.widget.LinearLayout.LayoutParams(0,-2,1f));
+   android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("İNTERNETSİZ ODA DAVETİ").setView(content).setPositiveButton("KAPAT",null).create();
+   dialog.setOnDismissListener(v->{if(lanQrDialog==dialog)lanQrDialog=null;});lanQrDialog=dialog;dialog.show();
+  }catch(Exception e){localEvent("lan-qr-error","QR gösterilemedi · Yerel adresi kopyala");}
+ }
  private volatile LanRoom lanRoom;
  private int lanEpoch=0;
- private void stopLan(){stopLanAd();lanEpoch++;LanRoom old=lanRoom;lanRoom=null;if(old!=null)old.close();}
+ private void stopLan(){dismissLanQr();stopLanAd();lanEpoch++;LanRoom old=lanRoom;lanRoom=null;if(old!=null){old.close();getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}}
  private void startLan(){
   stopLan();int epoch=lanEpoch;
   try(java.io.InputStream in=getAssets().open("offline/index.html");java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream()){
    byte[] buf=new byte[8192];for(int n;(n=in.read(buf))!=-1;)bytes.write(buf,0,n);
-   LanRoom room=new LanRoom(bytes.toByteArray(),(kind,value)->runOnUiThread(()->{if(lanEpoch==epoch&&localOrigin()){if(kind.equals("lan-open")||kind.equals("lan-close")||kind.equals("lan-error"))stopLanAd();localEvent(kind,value);if(kind.equals("lan-close")||kind.equals("lan-error"))MainActivity.this.stopLan();}}));
-   lanRoom=room;room.start();advertiseLan(room);
+   LanRoom room=new LanRoom(bytes.toByteArray(),(kind,value)->runOnUiThread(()->{if(lanEpoch==epoch&&localOrigin()){if(kind.equals("lan-request")||kind.equals("lan-open")||kind.equals("lan-close")||kind.equals("lan-error"))dismissLanQr();if(kind.equals("lan-open")||kind.equals("lan-close")||kind.equals("lan-error"))stopLanAd();localEvent(kind,value);if(kind.equals("lan-close")||kind.equals("lan-error"))MainActivity.this.stopLan();}}));
+   lanRoom=room;getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);room.start();advertiseLan(room);
   }catch(Exception e){stopLan();localEvent("lan-error","Wi-Fi veya hotspot adresi bulunamadı");}
  }
 public final class LocalBridge {
@@ -153,6 +180,7 @@ public final class LocalBridge {
   @JavascriptInterface public void scanLanRooms(){runOnUiThread(()->{if(localOrigin())scanLan();});}
   @JavascriptInterface public void stopLanScan(){runOnUiThread(()->{if(localOrigin())MainActivity.this.stopLanScan();});}
   @JavascriptInterface public void openLanGuest(String url){runOnUiThread(()->{if(localOrigin()&&url!=null&&lanFound.containsValue(url)){MainActivity.this.stopLanScan();try{startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,Uri.parse(url)));}catch(RuntimeException e){localEvent("lan-error","Tarayıcı açılamadı");}}});}
+  @JavascriptInterface public void showLanQr(){runOnUiThread(()->{if(localOrigin())MainActivity.this.showLanQr();});}
   @JavascriptInterface public void shareLan(){runOnUiThread(()->{if(localOrigin())MainActivity.this.shareLan();});}
 
   @JavascriptInterface public void hostLan(){runOnUiThread(()->{if(localOrigin())startLan();});}

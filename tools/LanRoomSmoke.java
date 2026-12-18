@@ -17,7 +17,7 @@ public final class LanRoomSmoke {
  public static void main(String[] args)throws Exception{
   BlockingQueue<String> events=new LinkedBlockingQueue<>(),received=new LinkedBlockingQueue<>();
   try(LanRoom room=new LanRoom("<html>offline-test</html>".getBytes(StandardCharsets.UTF_8),(kind,value)->events.add(kind+":"+value),InetAddress.getByName("127.0.0.1"))){
-   room.start();HttpClient client=HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(3)).build();
+   room.start();check(room.canInvite(),"active host can show invite");HttpClient client=HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(3)).build();
    var response=client.send(HttpRequest.newBuilder(URI.create(room.url())).GET().build(),HttpResponse.BodyHandlers.ofString());
    check(response.statusCode()==200&&response.body().equals("<html>offline-test</html>"),"offline page served");
    String path="/socket/"+room.serviceToken();
@@ -30,6 +30,7 @@ public final class LanRoomSmoke {
    });
    check(events.poll(2,TimeUnit.SECONDS).startsWith("lan-url:"),"room event");
    check(events.poll(2,TimeUnit.SECONDS).startsWith("lan-request:"),"explicit approval request");
+   check(!room.canInvite(),"invite hidden after guest request");
    check(!room.send("premature"),"cannot send before approval");
    try{pending.get(300,TimeUnit.MILLISECONDS);throw new AssertionError("premature approval accepted");}catch(TimeoutException expected){System.out.println("PASS approval required after request");}
    room.approve();WebSocket ws=pending.get(5,TimeUnit.SECONDS);

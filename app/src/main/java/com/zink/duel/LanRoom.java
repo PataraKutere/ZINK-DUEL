@@ -43,6 +43,7 @@ final class LanRoom implements AutoCloseable {
   }return best;
  }
  String url(){return "http://"+address+":"+server.getLocalPort()+"/join/"+token;}
+ boolean canInvite(){return !closed&&peer==null&&System.currentTimeMillis()<expires;}
  String serviceToken(){return token;}
  int port(){return server.getLocalPort();}
  String origin(){return "http://"+address+":"+server.getLocalPort();}

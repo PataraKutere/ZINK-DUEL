@@ -5,6 +5,7 @@ on:
       - 'app/src/main/java/com/zink/duel/LanRoom.java'
       - 'tools/LanRoomSmoke.java'
       - 'tools/offline-client-smoke.cjs'
+      - 'tools/nearby-protocol-smoke.cjs'
       - 'app/src/main/java/com/zink/duel/MainActivity.java'
       - 'app/src/main/assets/offline/index.html'
       - '.github/workflows/lan-smoke.yml'
@@ -24,7 +25,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node tools/offline-client-smoke.cjs
+      - run: |
+          node tools/offline-client-smoke.cjs
+          node tools/nearby-protocol-smoke.cjs
       - run: |
           mkdir -p /tmp/zink-lan-test
           javac -encoding UTF-8 -d /tmp/zink-lan-test app/src/main/java/com/zink/duel/LanRoom.java tools/LanRoomSmoke.java
