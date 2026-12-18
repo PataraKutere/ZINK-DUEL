@@ -19,6 +19,10 @@ public final class NativeBenchmarkActivity extends Activity {
   setContentView(root);
   if(android.os.Build.VERSION.SDK_INT>=35){surface.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);root.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);}
   Button exit=new Button(this);exit.setText("Oyuna dön");exit.setOnClickListener(v->{startActivity(new android.content.Intent(this,MainActivity.class));finish();});root.addView(exit,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT));
+  LinearLayout movement=new LinearLayout(this);
+  String[] labels={"←","↑","↓","→"};float[][] steps={{0,-.25f},{.25f,0},{-.25f,0},{0,.25f}};
+  for(int i=0;i<labels.length;i++){final int index=i;Button b=new Button(this);b.setText(labels[i]);b.setOnClickListener(v->surface.move(steps[index][0],steps[index][1]));movement.addView(b);}
+  root.addView(movement,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.LEFT));
   Display display=getWindowManager().getDefaultDisplay();
   Display.Mode current=display.getMode(),best=current;
   for(Display.Mode m:display.getSupportedModes())if(m.getPhysicalWidth()==current.getPhysicalWidth()&&m.getPhysicalHeight()==current.getPhysicalHeight()&&m.getRefreshRate()>best.getRefreshRate())best=m;
