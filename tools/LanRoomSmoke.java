@@ -15,24 +15,28 @@ public final class LanRoomSmoke {
   }
  }
  public static void main(String[] args)throws Exception{
-  AtomicReference<LanRoom> ref=new AtomicReference<>();
   BlockingQueue<String> events=new LinkedBlockingQueue<>(),received=new LinkedBlockingQueue<>();
-  try(LanRoom room=new LanRoom("<html>offline-test</html>".getBytes(StandardCharsets.UTF_8),(kind,value)->{events.add(kind+":"+value);if(kind.equals("lan-request"))ref.get().approve();},InetAddress.getByName("127.0.0.1"))){
-   ref.set(room);room.start();HttpClient client=HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(3)).build();
+  try(LanRoom room=new LanRoom("<html>offline-test</html>".getBytes(StandardCharsets.UTF_8),(kind,value)->events.add(kind+":"+value),InetAddress.getByName("127.0.0.1"))){
+   room.start();HttpClient client=HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(3)).build();
    var response=client.send(HttpRequest.newBuilder(URI.create(room.url())).GET().build(),HttpResponse.BodyHandlers.ofString());
    check(response.statusCode()==200&&response.body().equals("<html>offline-test</html>"),"offline page served");
    String path="/socket/"+room.serviceToken();
    check(raw(room.origin(),path,"http://wrong.example").contains("404"),"wrong origin rejected");
    check(raw(room.origin(),"/socket/invalid",room.origin()).contains("404"),"wrong token rejected");
-   WebSocket ws=client.newWebSocketBuilder().header("Origin",room.origin()).buildAsync(URI.create(room.origin().replace("http:","ws:")+path),new WebSocket.Listener(){
+   room.approve(); // A premature approval must not authorize a future guest.
+   CompletableFuture<WebSocket> pending=client.newWebSocketBuilder().header("Origin",room.origin()).buildAsync(URI.create(room.origin().replace("http:","ws:")+path),new WebSocket.Listener(){
     public void onOpen(WebSocket socket){socket.request(1);}
     public CompletionStage<?> onText(WebSocket socket,CharSequence data,boolean last){received.add(data.toString());socket.request(1);return CompletableFuture.completedFuture(null);}
-   }).get(5,TimeUnit.SECONDS);
+   });
    check(events.poll(2,TimeUnit.SECONDS).startsWith("lan-url:"),"room event");
    check(events.poll(2,TimeUnit.SECONDS).startsWith("lan-request:"),"explicit approval request");
+   check(!room.send("premature"),"cannot send before approval");
+   try{pending.get(300,TimeUnit.MILLISECONDS);throw new AssertionError("premature approval accepted");}catch(TimeoutException expected){System.out.println("PASS approval required after request");}
+   room.approve();WebSocket ws=pending.get(5,TimeUnit.SECONDS);
    check(events.poll(2,TimeUnit.SECONDS).startsWith("lan-open:"),"approved websocket opened");
    ws.sendText("guest-input",true).get(2,TimeUnit.SECONDS);
    check("lan-message:guest-input".equals(events.poll(2,TimeUnit.SECONDS)),"guest to host payload");
+   check(!room.send("ğ".repeat(150000)),"oversize UTF-8 frame rejected");
    check(room.send("host-state"),"host queued state");
    check("host-state".equals(received.poll(2,TimeUnit.SECONDS)),"host to guest payload");
    check(raw(room.origin(),path,room.origin()).contains("409"),"second peer rejected");

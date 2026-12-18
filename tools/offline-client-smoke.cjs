@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict'), fs=require('node:fs'), vm=require('node:vm');
+const html=fs.readFileSync('app/src/main/assets/offline/index.html','utf8');
+const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+new vm.Script(script); console.log('PASS offline JavaScript parses');
+const start=script.indexOf('function predictLocalPosition'), end=script.indexOf('function onlineShotVisual',start);
+assert(start>=0&&end>start);
+const context={clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),angle:a=>Math.atan2(Math.sin(a),Math.cos(a)),gunStyle:()=>({speed:4}),floorHeight:()=>0,wall:false};
+context.sweepPlayerAxis=(p,d,axis)=>{if(context.wall&&axis===0)return 0;p[axis===0?'x':'y']+=d;return d;};
+vm.createContext(context);vm.runInContext(script.slice(start,end),context);
+const p={x:0,y:0,z:0,yaw:0,vx:0,vy:0,gun:1};
+let q=context.predictLocalPosition(p,null,0,[],{x:0,y:1},.05);
+assert(q.x>0&&q.vx>0);assert.equal(p.x,0);
+context.wall=true;q=context.predictLocalPosition(p,null,0,[],{x:0,y:1},.05);assert.equal(q.x,0);assert.equal(q.vx,0);
+context.wall=false;q=context.predictLocalPosition(p,null,0,[{x:0,y:1,dt:.05}],{x:1,y:0},.05);assert(q.x>0&&q.y>0);
+console.log('PASS movement prediction forward, collision, strafe and pending input');
+const native=fs.readFileSync('app/src/main/java/com/zink/duel/MainActivity.java','utf8');
+assert(/public void stopLan\(\)\{runOnUiThread\(\(\)->\{if\(localOrigin\(\)\)MainActivity\.this\.stopLan\(\);/.test(native));
+console.log('PASS bridge stops outer LAN room without recursion');
