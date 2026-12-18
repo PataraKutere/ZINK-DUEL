@@ -230,6 +230,8 @@ public final class LocalBridge {
  private static final String HOST="zink-duel.28berat28.workers.dev";
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
+  if(getIntent().getBooleanExtra("nativeBenchmark",false)){startActivity(new android.content.Intent(this,NativeBenchmarkActivity.class));finish();return;}
+
   getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
   try {
    web=new WebView(this);
