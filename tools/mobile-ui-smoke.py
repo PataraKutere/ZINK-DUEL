@@ -17,9 +17,10 @@ screens={
 with tempfile.TemporaryDirectory() as temp:
  for key,action in reversed(list(screens.items())):
   page=Path(temp)/'game.html'
+  profile=Path(temp)/('chrome-'+key)
   test="""<script>window.addEventListener('load',()=>{function check(x){if(!x)throw Error('UI invariant')}try{ACTION;document.body.dataset.uiTest='passed'}catch(err){document.body.dataset.uiTest='failed';document.body.dataset.reason=String(err.stack);console.error(err.stack)}})</script>""".replace('ACTION',action)
   page.write_text(src.replace('</body>',test+'</body>'))
-  proc=subprocess.run([chrome,'--headless','--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-networking','--window-size=880,440','--virtual-time-budget=900','--dump-dom','--screenshot='+str(out/(key+'.png')),page.as_uri()],capture_output=True,timeout=35)
+  proc=subprocess.run([chrome,'--user-data-dir='+str(profile),'--no-first-run','--disable-dev-shm-usage','--headless','--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-background-networking','--window-size=880,440','--virtual-time-budget=900','--dump-dom','--screenshot='+str(out/(key+'.png')),page.as_uri()],capture_output=True,timeout=120)
   print(key,proc.returncode,flush=True)
   if b'data-ui-test="passed"' not in proc.stdout:
    print(proc.stderr.decode(errors='replace')[-650:]);print(proc.stdout.split(b'data-reason=')[-1][:450])
