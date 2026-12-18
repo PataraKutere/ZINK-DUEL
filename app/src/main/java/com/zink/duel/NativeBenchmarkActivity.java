@@ -19,7 +19,7 @@ public final class NativeBenchmarkActivity extends Activity {
   root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
   View cross=new View(this){private final android.graphics.Paint paint=new android.graphics.Paint(3);@Override protected void onDraw(android.graphics.Canvas c){super.onDraw(c);paint.setColor(0xffe6ffff);paint.setStrokeWidth(2f*getResources().getDisplayMetrics().density);float x=getWidth()/2f,y=getHeight()/2f; c.drawLine(x-15,y,x-5,y,paint);c.drawLine(x+5,y,x+15,y,paint);c.drawLine(x,y-15,x,y-5,paint);c.drawLine(x,y+5,x,y+15,paint);}};
   root.addView(cross,new FrameLayout.LayoutParams(48,48,Gravity.CENTER));
-  Button fire=new Button(this);fire.setText("ATEŞ");fire.setOnClickListener(v->surface.fire());FrameLayout.LayoutParams fireParams=new FrameLayout.LayoutParams(-2,-2,Gravity.RIGHT|Gravity.CENTER_VERTICAL);fireParams.rightMargin=24;root.addView(fire,fireParams);
+  Button fire=new Button(this);fire.setText("ATEŞ");fire.setOnClickListener(v->surface.fire());fire.setOnTouchListener((v,e)->{int action=e.getActionMasked();if(action==MotionEvent.ACTION_DOWN){surface.fire();v.setPressed(true);return true;}if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){v.setPressed(false);return true;}return true;});FrameLayout.LayoutParams fireParams=new FrameLayout.LayoutParams(-2,-2,Gravity.RIGHT|Gravity.CENTER_VERTICAL);fireParams.rightMargin=24;root.addView(fire,fireParams);
   root.addView(fps,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT));
   setContentView(root);
   if(android.os.Build.VERSION.SDK_INT>=35){surface.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);root.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);}
