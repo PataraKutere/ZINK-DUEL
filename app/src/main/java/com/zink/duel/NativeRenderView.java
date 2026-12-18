@@ -58,6 +58,7 @@ public final class NativeRenderView extends GLSurfaceView {
         setPreserveEGLContextOnPause(true);
         setRenderer(new Renderer() {
             private long start,lastFrame;
+            private int modelVao,modelVbo,modelVertices;
             private int program, vao, vbo, angleLocation, aspectLocation,pitchLocation,cameraLocation;
             private float aspect=1f;
             
@@ -87,6 +88,14 @@ public final class NativeRenderView extends GLSurfaceView {
                 int[] ids=new int[1];GLES30.glGenVertexArrays(1,ids,0);vao=ids[0];GLES30.glBindVertexArray(vao);
                 GLES30.glGenBuffers(1,ids,0);vbo=ids[0];GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,vbo);GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,vertices.length*4,data,GLES30.GL_STATIC_DRAW);
                 GLES30.glVertexAttribPointer(0,3,GLES30.GL_FLOAT,false,12,0);GLES30.glEnableVertexAttribArray(0);
+                modelVertices=0;
+                try(java.io.InputStream in=context.getAssets().open("native/weapon.obj");java.io.Reader reader=new java.io.InputStreamReader(in,java.nio.charset.StandardCharsets.UTF_8)){
+                    float[] mesh=NativeObjMesh.read(reader);
+                    java.nio.FloatBuffer mb=java.nio.ByteBuffer.allocateDirect(mesh.length*4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer();mb.put(mesh).position(0);
+                    GLES30.glGenVertexArrays(1,ids,0);modelVao=ids[0];GLES30.glBindVertexArray(modelVao);
+                    GLES30.glGenBuffers(1,ids,0);modelVbo=ids[0];GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,modelVbo);GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,mesh.length*4,mb,GLES30.GL_STATIC_DRAW);
+                    GLES30.glVertexAttribPointer(0,3,GLES30.GL_FLOAT,false,12,0);GLES30.glEnableVertexAttribArray(0);modelVertices=mesh.length/3;
+                }catch(java.io.IOException e){android.util.Log.w("ZinkNative","Using fallback weapon geometry",e);}
                 start=System.nanoTime();lastFrame=start;
                 frames=0;
             }
@@ -107,7 +116,7 @@ public final class NativeRenderView extends GLSurfaceView {
                 cameraX=Math.max(-14.5f,Math.min(14.5f,cameraX));cameraZ=Math.max(-24.5f,Math.min(3.5f,cameraZ));GLES30.glUniform2f(cameraLocation,cameraX,cameraZ);
                 GLES30.glUniform1i(hitLocation,-1);GLES30.glUniform1i(weaponLocation,0);GLES30.glUniform1i(arenaLocation,0);GLES30.glUniform1i(floorLocation,1);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,1);
                 GLES30.glUniform1i(floorLocation,0);GLES30.glUniform1i(arenaLocation,1);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,4);GLES30.glUniform1i(arenaLocation,0);GLES30.glUniform1i(hitLocation,lastHit);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,objectCount);
-                GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT);GLES30.glUniform1i(weaponLocation,1);GLES30.glUniform1f(recoilLocation,.12f*Math.max(0f,1f-(System.nanoTime()-shotTime)/140000000f));GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,1);
+                GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT);GLES30.glUniform1i(weaponLocation,1);GLES30.glUniform1f(recoilLocation,.12f*Math.max(0f,1f-(System.nanoTime()-shotTime)/140000000f));if(modelVertices>0)GLES30.glBindVertexArray(modelVao);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,modelVertices>0?modelVertices:36,1);
                 frames++;
                 long now=System.nanoTime();
                 long elapsed=now-start;
