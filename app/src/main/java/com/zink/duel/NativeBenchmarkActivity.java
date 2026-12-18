@@ -22,6 +22,7 @@ public final class NativeBenchmarkActivity extends Activity {
   LinearLayout movement=new LinearLayout(this);
   String[] labels={"←","↑","↓","→"};float[][] steps={{0,-.25f},{.25f,0},{-.25f,0},{0,.25f}};
   for(int i=0;i<labels.length;i++){final int index=i;Button b=new Button(this);b.setText(labels[i]);b.setOnClickListener(v->surface.move(steps[index][0],steps[index][1]));movement.addView(b);}
+  Button reset=new Button(this);reset.setText("Sıfırla");reset.setOnClickListener(v->surface.resetCamera());movement.addView(reset);
   root.addView(movement,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.LEFT));
   Button load=new Button(this);load.setText("35 / 350 / 700");final int[] levels={35,350,700};final int[] selected={0};load.setOnClickListener(v->{selected[0]=(selected[0]+1)%levels.length;surface.setObjectCount(levels[selected[0]]);load.setText("Nesne: "+levels[selected[0]]);});root.addView(load,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT));
   Display display=getWindowManager().getDefaultDisplay();
