@@ -13,6 +13,9 @@ public final class NativeRenderView extends GLSurfaceView {
     private int lookPointer=-1;
     private volatile float cameraX=0f,cameraZ=2.4f;
     private volatile int objectCount=35;
+    private volatile float forwardInput,strafeInput;
+    public void setMovement(float forward,float strafe){forwardInput=forward;strafeInput=strafe;}
+    @Override public void onPause(){setMovement(0,0);super.onPause();}
     public void resetCamera(){queueEvent(()->{cameraX=0f;cameraZ=2.4f;yaw=0f;pitch=0f;});}
     public void setObjectCount(int count){objectCount=Math.max(1,Math.min(3500,count));}
     public void move(float forward,float strafe){queueEvent(()->{cameraX+=(float)(Math.sin(yaw)*forward+Math.cos(yaw)*strafe);cameraZ+=(float)(-Math.cos(yaw)*forward+Math.sin(yaw)*strafe);});}
@@ -36,21 +39,22 @@ public final class NativeRenderView extends GLSurfaceView {
         setEGLConfigChooser(8,8,8,8,24,0);
         setPreserveEGLContextOnPause(true);
         setRenderer(new Renderer() {
-            private long start;
+            private long start,lastFrame;
             private int program, vao, vbo, angleLocation, aspectLocation,pitchLocation,cameraLocation;
             private float aspect=1f;
             
             private int frames;
+            private int floorLocation;
             @Override public void onSurfaceCreated(GL10 gl, EGLConfig config) {
                 GLES30.glClearColor(.08f,.11f,.15f,1f);
                 GLES30.glEnable(GLES30.GL_DEPTH_TEST);
                 program=GLES30.glCreateProgram();
-                int vs=shader(GLES30.GL_VERTEX_SHADER,"#version 300 es\nlayout(location=0) in vec3 p; uniform float angle; uniform float pitch; uniform float aspect; uniform vec2 cameraXZ;  out vec3 localPosition; void main(){localPosition=p;float c=cos(angle),s=sin(angle);vec3 world=p+vec3(float(gl_InstanceID%7-3)*0.85,-0.3,-float(gl_InstanceID/7)*0.9);world.xz-=cameraXZ;vec3 q=vec3(c*world.x+s*world.z,world.y,-s*world.x+c*world.z);float cp=cos(pitch),sp=sin(pitch);q=vec3(q.x,cp*q.y-sp*q.z,sp*q.y+cp*q.z);float depth=-q.z;gl_Position=vec4(q.x*2.2/aspect,q.y*2.2,1.002002*depth-0.2002002,depth);}");
-                int fs=shader(GLES30.GL_FRAGMENT_SHADER,"#version 300 es\nprecision mediump float; in vec3 localPosition; out vec4 color; void main(){vec3 n=normalize(cross(dFdx(localPosition),dFdy(localPosition)));float light=0.35+0.65*abs(dot(n,normalize(vec3(0.4,0.8,0.6))));color=vec4(vec3(0.25,0.75,0.85)*light,1.0);}");
+                int vs=shader(GLES30.GL_VERTEX_SHADER,"#version 300 es\nlayout(location=0) in vec3 p; uniform float angle; uniform float pitch; uniform float aspect; uniform vec2 cameraXZ; uniform int floorPass;  out vec3 localPosition; void main(){localPosition=p;float c=cos(angle),s=sin(angle);vec3 world=p+vec3(float(gl_InstanceID%7-3)*0.85,-0.3,-float(gl_InstanceID/7)*0.9);if(floorPass==1){world=vec3(p.x*90.0,-0.85+p.y*0.2,p.z*90.0-15.0);localPosition=world;}world.xz-=cameraXZ;vec3 q=vec3(c*world.x+s*world.z,world.y,-s*world.x+c*world.z);float cp=cos(pitch),sp=sin(pitch);q=vec3(q.x,cp*q.y-sp*q.z,sp*q.y+cp*q.z);float depth=-q.z;gl_Position=vec4(q.x*2.2/aspect,q.y*2.2,1.002002*depth-0.2002002,depth);}");
+                int fs=shader(GLES30.GL_FRAGMENT_SHADER,"#version 300 es\nprecision mediump float; in vec3 localPosition; uniform int floorPass; out vec4 color; void main(){vec3 n=normalize(cross(dFdx(localPosition),dFdy(localPosition)));float light=0.35+0.65*abs(dot(n,normalize(vec3(0.4,0.8,0.6))));vec3 base=vec3(0.25,0.75,0.85);if(floorPass==1){float tile=mod(floor(localPosition.x)+floor(localPosition.z),2.0);base=mix(vec3(0.20),vec3(0.27),tile);}color=vec4(base*light,1.0);}");
                 GLES30.glAttachShader(program,vs);GLES30.glAttachShader(program,fs);GLES30.glLinkProgram(program);
                 int[] status=new int[1];GLES30.glGetProgramiv(program,GLES30.GL_LINK_STATUS,status,0);if(status[0]==0)throw new IllegalStateException(GLES30.glGetProgramInfoLog(program));
                 angleLocation=GLES30.glGetUniformLocation(program,"angle");pitchLocation=GLES30.glGetUniformLocation(program,"pitch");
-                aspectLocation=GLES30.glGetUniformLocation(program,"aspect");cameraLocation=GLES30.glGetUniformLocation(program,"cameraXZ");
+                aspectLocation=GLES30.glGetUniformLocation(program,"aspect");cameraLocation=GLES30.glGetUniformLocation(program,"cameraXZ");floorLocation=GLES30.glGetUniformLocation(program,"floorPass");
                 
                 GLES30.glDeleteShader(vs);GLES30.glDeleteShader(fs);
                 float[] vertices={
@@ -64,7 +68,7 @@ public final class NativeRenderView extends GLSurfaceView {
                 int[] ids=new int[1];GLES30.glGenVertexArrays(1,ids,0);vao=ids[0];GLES30.glBindVertexArray(vao);
                 GLES30.glGenBuffers(1,ids,0);vbo=ids[0];GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,vbo);GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,vertices.length*4,data,GLES30.GL_STATIC_DRAW);
                 GLES30.glVertexAttribPointer(0,3,GLES30.GL_FLOAT,false,12,0);GLES30.glEnableVertexAttribArray(0);
-                start=System.nanoTime();
+                start=System.nanoTime();lastFrame=start;
                 frames=0;
             }
             @Override public void onSurfaceChanged(GL10 gl,int width,int height) {
@@ -72,11 +76,16 @@ public final class NativeRenderView extends GLSurfaceView {
                 aspect=width/(float)Math.max(1,height);
             }
             @Override public void onDrawFrame(GL10 gl) {
+                long tick=System.nanoTime();float dt=Math.min(.05f,(tick-lastFrame)*1e-9f);lastFrame=tick;
+                float f=forwardInput,st=strafeInput;float norm=Math.max(1f,(float)Math.hypot(f,st));float a=yaw;
+                cameraX+=(float)(Math.sin(a)*f+Math.cos(a)*st)*3f*dt/norm;
+                cameraZ+=(float)(-Math.cos(a)*f+Math.sin(a)*st)*3f*dt/norm;
                 GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
                 GLES30.glUseProgram(program);GLES30.glBindVertexArray(vao);
                 GLES30.glUniform1f(angleLocation,yaw);GLES30.glUniform1f(pitchLocation,pitch);
                 GLES30.glUniform1f(aspectLocation,aspect);GLES30.glUniform2f(cameraLocation,cameraX,cameraZ);
-                GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,objectCount);
+                GLES30.glUniform1i(floorLocation,1);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,1);
+                GLES30.glUniform1i(floorLocation,0);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,objectCount);
                 frames++;
                 long now=System.nanoTime();
                 long elapsed=now-start;
