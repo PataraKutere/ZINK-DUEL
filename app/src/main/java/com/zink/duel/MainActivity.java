@@ -11,9 +11,31 @@ public class MainActivity extends Activity {
  private static final String OFFLINE_PATH="/__native_offline__/index.html";
  private boolean offlineFallback=false;
  private boolean trustedUrl(Uri u){return "https".equals(u.getScheme())&&HOST.equals(u.getHost())&&(u.getPort()==-1||u.getPort()==443);}
- private void openOffline(){
-  if(web==null||offlineFallback)return;offlineFallback=true;
-  web.stopLoading();web.loadUrl("https://"+HOST+OFFLINE_PATH+"?app=1&offline=1");
+ private boolean hasValidatedInternet(){
+  try{
+   android.net.ConnectivityManager manager=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+   if(manager==null)return true;
+   android.net.Network active=manager.getActiveNetwork();
+   android.net.NetworkCapabilities caps=active==null?null:manager.getNetworkCapabilities(active);
+   return caps!=null&&caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)&&caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+  }catch(RuntimeException e){return true;}
+ }
+ private boolean nativeOfflinePage(){return localOrigin()&&OFFLINE_PATH.equals(Uri.parse(web.getUrl()).getPath());}
+ private void openOffline(){openOffline(false);}
+ private void openOffline(boolean host){
+  if(web==null||offlineFallback&&!host)return;offlineFallback=true;
+  web.stopLoading();web.loadUrl("https://"+HOST+OFFLINE_PATH+"?app=1&offline=1"+(host?"&lanHost=1":""));
+ }
+ private void openOnline(){
+  if(web==null||!nativeOfflinePage())return;
+  if(!hasValidatedInternet()){android.widget.Toast.makeText(this,"İnternet bağlantısı bulunamadı",android.widget.Toast.LENGTH_SHORT).show();return;}
+  stopLanScan();stopLan();stopLocal();offlineFallback=false;web.stopLoading();web.loadUrl("https://"+HOST+"/?app=1");
+ }
+ private void requestLanHost(){
+  if(!localOrigin())return;
+  // Host and guest must use the same bundled game even after the live site updates.
+  if(!nativeOfflinePage()){stopLanScan();stopLan();stopLocal();openOffline(true);return;}
+  startLan();
  }
  private WebResourceResponse offlineAsset(Uri u){
   if(!trustedUrl(u)||!OFFLINE_PATH.equals(u.getPath()))return null;
@@ -183,7 +205,8 @@ public final class LocalBridge {
   @JavascriptInterface public void showLanQr(){runOnUiThread(()->{if(localOrigin())MainActivity.this.showLanQr();});}
   @JavascriptInterface public void shareLan(){runOnUiThread(()->{if(localOrigin())MainActivity.this.shareLan();});}
 
-  @JavascriptInterface public void hostLan(){runOnUiThread(()->{if(localOrigin())startLan();});}
+  @JavascriptInterface public void hostLan(){runOnUiThread(()->{if(localOrigin())requestLanHost();});}
+  @JavascriptInterface public void openOnline(){runOnUiThread(()->{if(localOrigin())MainActivity.this.openOnline();});}
   @JavascriptInterface public void sendLan(String data){LanRoom r=lanRoom;if(r!=null&&data!=null&&data.length()<=262144)r.send(data);}
   @JavascriptInterface public void stopLan(){runOnUiThread(()->{if(localOrigin())MainActivity.this.stopLan();});}
   @JavascriptInterface public void copyLan(String value){if(value==null||value.length()>180)return;runOnUiThread(()->{if(localOrigin()){android.content.ClipboardManager c=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(c!=null)c.setPrimaryClip(android.content.ClipData.newPlainText("ZINK DUEL",value));}});}
@@ -223,9 +246,12 @@ public final class LocalBridge {
     @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){Uri u=r.getUrl();return !trustedUrl(u);}
     @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){showError("WebView grafik işlemi kapandı. Uygulamayı yeniden açın.");return true;}
    });
+   try{ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient(){
+    @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest r){return "GET".equals(r.getMethod())?offlineAsset(r.getUrl()):null;}
+   });}catch(RuntimeException ignored){}
    web.setWebChromeClient(new WebChromeClient());
    web.addJavascriptInterface(new LocalBridge(),"ZinkLocal");
-   web.loadUrl("https://"+HOST+"/?app=1");
+   if(hasValidatedInternet())web.loadUrl("https://"+HOST+"/?app=1");else openOffline();
    web.post(()->applyImmersive());
   } catch(RuntimeException | LinkageError e){android.util.Log.e("ZinkDuel","Startup failure",e);showError("Açılış hatası: "+e.getClass().getSimpleName()+"\n"+String.valueOf(e.getMessage()));}
  }

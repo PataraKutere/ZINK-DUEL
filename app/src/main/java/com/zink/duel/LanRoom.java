@@ -76,7 +76,7 @@ final class LanRoom implements AutoCloseable {
    ByteArrayOutputStream fragments=null;long window=System.currentTimeMillis();int count=0;
    while(!closed){int b1=in.read(),b2=in.read();if(b1<0||b2<0)break;boolean fin=(b1&128)!=0;int op=b1&15;if((b1&112)!=0||(b2&128)==0)break;long len=b2&127;if(len==126)len=(read(in)<<8)|read(in);else if(len==127){len=0;for(int k=0;k<8;k++){len=(len<<8)|read(in);if(len>262144||len<0)throw new IOException("length");}}if(len>262144||(op>=8&&(!fin||len>125)))break;
     byte[] mask=readBytes(in,4),data=readBytes(in,(int)len);for(int k=0;k<data.length;k++)data[k]^=mask[k&3];
-    if(op==8)break;if(op==9){frame(out,10,data);continue;}if(op==10)continue;
+    if(op==8){connected=false;if(data.length!=1)frame(out,8,data);break;}if(op==9){frame(out,10,data);continue;}if(op==10)continue;
     if(op==1&&fragments==null)fragments=new ByteArrayOutputStream();else if(op!=0||fragments==null)break;
     if(fragments.size()+data.length>262144)break;fragments.write(data);
     if(fin){long now=System.currentTimeMillis();if(now-window>=1000){window=now;count=0;}if(++count>180)break;events.event("lan-message",fragments.toString("UTF-8"));fragments=null;}
