@@ -22,17 +22,19 @@ public final class NativeRenderView extends GLSurfaceView {
         setPreserveEGLContextOnPause(true);
         setRenderer(new Renderer() {
             private long start;
-            private int program, vao, vbo, angleLocation;
+            private int program, vao, vbo, angleLocation, aspectLocation;
+            private float aspect=1f;
             private int frames;
             @Override public void onSurfaceCreated(GL10 gl, EGLConfig config) {
                 GLES30.glClearColor(.08f,.11f,.15f,1f);
                 GLES30.glEnable(GLES30.GL_DEPTH_TEST);
                 program=GLES30.glCreateProgram();
-                int vs=shader(GLES30.GL_VERTEX_SHADER,"#version 300 es\nlayout(location=0) in vec3 p; uniform float angle; void main(){float c=cos(angle),s=sin(angle);gl_Position=vec4(c*p.x+s*p.z,p.y,-s*p.x+c*p.z,1.0);}");
+                int vs=shader(GLES30.GL_VERTEX_SHADER,"#version 300 es\nlayout(location=0) in vec3 p; uniform float angle; uniform float aspect; void main(){float c=cos(angle),s=sin(angle);gl_Position=vec4((c*p.x+s*p.z)/aspect,p.y,-s*p.x+c*p.z,1.0);}");
                 int fs=shader(GLES30.GL_FRAGMENT_SHADER,"#version 300 es\nprecision mediump float; out vec4 color; void main(){color=vec4(0.25,0.75,0.85,1.0);}");
                 GLES30.glAttachShader(program,vs);GLES30.glAttachShader(program,fs);GLES30.glLinkProgram(program);
                 int[] status=new int[1];GLES30.glGetProgramiv(program,GLES30.GL_LINK_STATUS,status,0);if(status[0]==0)throw new IllegalStateException(GLES30.glGetProgramInfoLog(program));
                 angleLocation=GLES30.glGetUniformLocation(program,"angle");
+                aspectLocation=GLES30.glGetUniformLocation(program,"aspect");
                 GLES30.glDeleteShader(vs);GLES30.glDeleteShader(fs);
                 float[] vertices={
                   -.35f,-.35f,.35f,.35f,-.35f,.35f,.35f,.35f,.35f, -.35f,-.35f,.35f,.35f,.35f,.35f,-.35f,.35f,.35f,
@@ -50,11 +52,13 @@ public final class NativeRenderView extends GLSurfaceView {
             }
             @Override public void onSurfaceChanged(GL10 gl,int width,int height) {
                 GLES30.glViewport(0,0,width,height);
+                aspect=width/(float)Math.max(1,height);
             }
             @Override public void onDrawFrame(GL10 gl) {
                 GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
                 GLES30.glUseProgram(program);GLES30.glBindVertexArray(vao);
                 GLES30.glUniform1f(angleLocation,(System.nanoTime()%6000000000L)/6000000000f*6.283185f);
+                GLES30.glUniform1f(aspectLocation,aspect);
                 GLES30.glDrawArrays(GLES30.GL_TRIANGLES,0,36);
                 frames++;
                 long now=System.nanoTime();
