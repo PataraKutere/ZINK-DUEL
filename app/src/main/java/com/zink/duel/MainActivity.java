@@ -7,6 +7,38 @@ import android.view.View;
 import android.widget.TextView;
 public class MainActivity extends Activity {
  private WebView web;
+ private android.widget.FrameLayout gameRoot;
+ private volatile NativeMatchView nativeMatch;
+ private volatile boolean nativeMatchAuthorized=false;
+ private volatile int requestedNativeSession=0,failedNativeSession=0;
+ private boolean supportsNativeMatch(){
+  android.app.ActivityManager manager=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
+  return manager!=null&&manager.getDeviceConfigurationInfo().reqGlEsVersion>=0x30000;
+ }
+ private void closeNativeMatch(){
+  requestedNativeSession=0;
+  NativeMatchView old=nativeMatch;nativeMatch=null;
+  if(old!=null){try{old.onPause();}catch(RuntimeException ignored){}if(gameRoot!=null)gameRoot.removeView(old);}
+ }
+ private void createNativeMatch(int session,boolean vsync,int width,int height){
+  if(requestedNativeSession!=session||!nativeMatchAuthorized||!localOrigin()||gameRoot==null)return;
+  NativeMatchView old=nativeMatch;
+  if(old!=null){if(old.session==session)return;nativeMatch=null;try{old.onPause();}catch(RuntimeException ignored){}gameRoot.removeView(old);}
+  try{
+   if(!supportsNativeMatch())throw new IllegalStateException("GLES 3 unavailable");
+   NativeMatchView view=new NativeMatchView(this,session,vsync);
+   view.resizeSurface(width,height);gameRoot.addView(view,0,new android.widget.FrameLayout.LayoutParams(-1,-1));
+   nativeMatch=view;
+   if(android.os.Build.VERSION.SDK_INT>=35){float hz=getWindow().getAttributes().preferredRefreshRate;if(hz>0)view.setRequestedFrameRate(hz);}
+   view.getHolder().addCallback(new android.view.SurfaceHolder.Callback(){
+    public void surfaceCreated(android.view.SurfaceHolder holder){applyRate(holder);}
+    public void surfaceChanged(android.view.SurfaceHolder holder,int format,int width,int height){applyRate(holder);}
+    public void surfaceDestroyed(android.view.SurfaceHolder holder){}
+    private void applyRate(android.view.SurfaceHolder holder){if(android.os.Build.VERSION.SDK_INT>=30){float hz=getWindow().getAttributes().preferredRefreshRate;try{if(hz>0&&holder.getSurface().isValid())holder.getSurface().setFrameRate(hz,android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);}catch(RuntimeException ignored){}}}
+   });
+  }catch(RuntimeException|LinkageError e){failedNativeSession=session;android.util.Log.e("ZinkNativeMatch","Surface fallback",e);}
+ }
+
 
  private static final String OFFLINE_PATH="/__native_offline__/index.html";
  private boolean offlineFallback=false;
@@ -235,6 +267,26 @@ g.start();
  }
 private boolean nativeTestOpen=false;
 public final class LocalBridge {
+  @JavascriptInterface public int nativeMatchVersion(){return 1;}
+  @JavascriptInterface public int startNativeMatch(int session,boolean vsync,int width,int height){
+   if(!nativeMatchAuthorized)return 0;
+   if(session<=0||failedNativeSession==session)return -1;
+   NativeMatchView v=nativeMatch;
+   if(v!=null&&v.session==session&&requestedNativeSession==session)return v.status();
+   if(requestedNativeSession!=session){requestedNativeSession=session;runOnUiThread(()->createNativeMatch(session,vsync,width,height));}
+   return 0;
+  }
+  @JavascriptInterface public boolean nativeMatchMesh(int session,int slot,int revision,int total,int offset,String encoded){
+   NativeMatchView v=nativeMatch;return nativeMatchAuthorized&&v!=null&&v.session==session&&requestedNativeSession==session&&v.upload(slot,revision,total,offset,encoded);
+  }
+  @JavascriptInterface public boolean nativeMatchFrame(int session,String data){
+   NativeMatchView v=nativeMatch;return nativeMatchAuthorized&&v!=null&&v.session==session&&requestedNativeSession==session&&v.frame(data);
+  }
+  @JavascriptInterface public void nativeMatchResolution(int session,int width,int height){runOnUiThread(()->{NativeMatchView v=nativeMatch;if(nativeMatchAuthorized&&v!=null&&v.session==session&&requestedNativeSession==session)v.resizeSurface(width,height);});}
+  @JavascriptInterface public int nativeMatchDrawCount(int session){NativeMatchView v=nativeMatch;return v!=null&&v.session==session?v.renderer.drawCount:0;}
+  @JavascriptInterface public int nativeMatchSwapInterval(int session){NativeMatchView v=nativeMatch;return v!=null&&v.session==session?v.renderer.swapInterval:-1;}
+  @JavascriptInterface public void stopNativeMatch(int session){if(requestedNativeSession==session){requestedNativeSession=0;runOnUiThread(()->{NativeMatchView v=nativeMatch;if(requestedNativeSession==0&&v!=null&&v.session==session)closeNativeMatch();});}}
+
   @JavascriptInterface public void openNativeGlesTest(){runOnUiThread(()->{if(!localOrigin()||nativeTestOpen||lanRoom!=null||lanGuest!=null)return;try{nativeTestOpen=true;startActivity(new android.content.Intent(MainActivity.this,NativeBenchmarkActivity.class));}catch(RuntimeException e){nativeTestOpen=false;localEvent("lan-error","Native GLES testi açılamadı");}});}
 
   @JavascriptInterface public void requestLanInvite(){runOnUiThread(()->{if(localOrigin())publishLanInvite();});}
@@ -292,7 +344,7 @@ public final class LocalBridge {
    web.setOverScrollMode(View.OVER_SCROLL_NEVER);
    web.setHorizontalScrollBarEnabled(false);
    web.setVerticalScrollBarEnabled(false);
-   setContentView(web);
+   gameRoot=new android.widget.FrameLayout(this);web.setBackgroundColor(android.graphics.Color.TRANSPARENT);gameRoot.addView(web,new android.widget.FrameLayout.LayoutParams(-1,-1));setContentView(gameRoot);
    preferGameRefresh();
    WebSettings s=web.getSettings();
    s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
@@ -302,7 +354,8 @@ public final class LocalBridge {
     @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){return "GET".equals(r.getMethod())?offlineAsset(r.getUrl()):null;}
     @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame()&&trustedUrl(r.getUrl())&&!OFFLINE_PATH.equals(r.getUrl().getPath()))openOffline();}
     @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){if(r.isForMainFrame()&&trustedUrl(r.getUrl())&&!OFFLINE_PATH.equals(r.getUrl().getPath())&&e.getStatusCode()>=500)openOffline();}
-    @Override public void onPageFinished(WebView v,String url){if(trustedUrl(Uri.parse(url))&&!OFFLINE_PATH.equals(Uri.parse(url).getPath()))offlineFallback=false;if(trustedUrl(Uri.parse(url)))v.postDelayed(()->{preferGameRefresh();publishRefreshDiagnostics();},1000);}
+    @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){nativeMatchAuthorized=false;closeNativeMatch();}
+    @Override public void onPageFinished(WebView v,String url){nativeMatchAuthorized=trustedUrl(Uri.parse(url));if(trustedUrl(Uri.parse(url))&&!OFFLINE_PATH.equals(Uri.parse(url).getPath()))offlineFallback=false;if(trustedUrl(Uri.parse(url)))v.postDelayed(()->{preferGameRefresh();publishRefreshDiagnostics();},1000);}
 
     @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){Uri u=r.getUrl();return !trustedUrl(u);}
     @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){showError("WebView grafik işlemi kapandı. Uygulamayı yeniden açın.");return true;}
@@ -317,7 +370,7 @@ public final class LocalBridge {
    web.post(()->applyImmersive());
   } catch(RuntimeException | LinkageError e){android.util.Log.e("ZinkDuel","Startup failure",e);showError("Açılış hatası: "+e.getClass().getSimpleName()+"\n"+String.valueOf(e.getMessage()));}
  }
- private void showError(String message){stopLanScan();stopLan();stopLocal();WebView old=web;web=null;TextView t=new TextView(this);t.setText(message);t.setTextSize(18);t.setPadding(32,32,32,32);setContentView(t);if(old!=null)try{old.destroy();}catch(RuntimeException ignored){}}
+ private void showError(String message){nativeMatchAuthorized=false;closeNativeMatch();stopLanScan();stopLan();stopLocal();WebView old=web;web=null;TextView t=new TextView(this);t.setText(message);t.setTextSize(18);t.setPadding(32,32,32,32);setContentView(t);if(old!=null)try{old.destroy();}catch(RuntimeException ignored){}}
  private void preferGameRefresh(){
    GameRefreshPolicy.apply(this);
    if(android.os.Build.VERSION.SDK_INT>=33){try{android.app.GameManager gm=getSystemService(android.app.GameManager.class);if(gm!=null)gm.setGameState(new android.app.GameState(false,android.app.GameState.MODE_GAMEPLAY_UNINTERRUPTIBLE));}catch(RuntimeException | LinkageError ignored){}}
@@ -352,7 +405,7 @@ public final class LocalBridge {
   if(web==null){super.onBackPressed();return;}
   web.evaluateJavascript("typeof window.duelNativeBack==='function' && window.duelNativeBack()",result->{if(!"true".equals(result))super.onBackPressed();});
  }
- @Override protected void onPause(){stopLanScan();stopLocal();signal("duel-native-input-cancel");if(web!=null)web.onPause();super.onPause();}
+ @Override protected void onPause(){closeNativeMatch();stopLanScan();stopLocal();signal("duel-native-input-cancel");if(web!=null)web.onPause();super.onPause();}
  @Override protected void onResume(){super.onResume();nativeTestOpen=false;if(web!=null){web.onResume();preferGameRefresh();web.postDelayed(()->{if(web!=null&&hasWindowFocus())preferGameRefresh();},500);signal("duel-native-resume");}}
- @Override protected void onDestroy(){stopLanScan();stopLan();stopLocal();if(web!=null){web.destroy();web=null;}super.onDestroy();}
+ @Override protected void onDestroy(){nativeMatchAuthorized=false;closeNativeMatch();stopLanScan();stopLan();stopLocal();if(web!=null){web.destroy();web=null;}super.onDestroy();}
 }

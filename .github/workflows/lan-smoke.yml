@@ -7,6 +7,9 @@ on:
       - 'app/src/main/java/com/zink/duel/LanGuest.java'
       - 'tools/LanRoomSmoke.java'
       - 'tools/offline-client-smoke.cjs'
+      - 'tools/native-match-smoke.cjs'
+      - 'tools/native-match-gles-smoke.py'
+      - 'app/src/main/java/com/zink/duel/NativeMatch*.java'
       - 'tools/lan-bridge-regression.cjs'
       - 'tools/account-sync-smoke.mjs'
       - 'worker/worker.mjs'
@@ -33,9 +36,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri
       - run: |
           node tools/account-sync-smoke.mjs
           node tools/offline-client-smoke.cjs
+          node tools/native-match-smoke.cjs
+          python3 tools/native-match-gles-smoke.py
           node tools/lan-bridge-regression.cjs
           node tools/nearby-protocol-smoke.cjs
       - run: |
