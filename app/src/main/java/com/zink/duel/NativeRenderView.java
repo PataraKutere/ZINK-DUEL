@@ -23,11 +23,12 @@ public final class NativeRenderView extends GLSurfaceView {
     private volatile int lastHit=-1;
     public int getHitCount(){return hitCount;}
     public void fire(){shotTime=System.nanoTime();queueEvent(()->{
-        double dx=Math.sin(yaw)*Math.cos(pitch),dy=-Math.sin(pitch),dz=-Math.cos(yaw)*Math.cos(pitch);
-        long now=System.nanoTime();double nearest=100;int hit=-1;
+        float shotYaw=yaw,shotPitch=pitch;
+        double dx=Math.sin(shotYaw)*Math.cos(shotPitch),dy=-Math.sin(shotPitch),dz=-Math.cos(shotYaw)*Math.cos(shotPitch);
+        long now=System.nanoTime();double nearest=100;int hit=-1;double[] origins={cameraX,0,cameraZ},dirs={dx,dy,dz};
         for(int i=0;i<objectCount;i++){if(respawnAt[i]>now)continue;if(respawnAt[i]!=0){respawnAt[i]=0;targetHealth[i]=100;}double x=(i%7-3)*.85,z=-(i/7)*.9;
-            double lo=0,hi=nearest;double[] origins={cameraX,0,cameraZ},dirs={dx,dy,dz},centers={x,-.3,z};
-            for(int axis=0;axis<3;axis++){double d=dirs[axis],o=origins[axis]-centers[axis];if(Math.abs(d)<1e-8){if(Math.abs(o)>.35){hi=-1;break;}}else{double a=(-.35-o)/d,b=(.35-o)/d;lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));}}
+            double lo=0,hi=nearest;
+            for(int axis=0;axis<3;axis++){double d=dirs[axis],o=origins[axis]-(axis==0?x:axis==1?-.3:z);if(Math.abs(d)<1e-8){if(Math.abs(o)>.35){hi=-1;break;}}else{double a=(-.35-o)/d,b=(.35-o)/d;lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));}}
             if(hi>=lo&&lo<nearest){nearest=lo;hit=i;}
         }
         lastHit=hit;if(hit>=0){hitCount++;if(targetHealth[hit]==0)targetHealth[hit]=100;targetHealth[hit]=Math.max(0,targetHealth[hit]-25);targetHp=targetHealth[hit];if(targetHp==0){killCount++;respawnAt[hit]=now+RESPAWN_NS;}}
