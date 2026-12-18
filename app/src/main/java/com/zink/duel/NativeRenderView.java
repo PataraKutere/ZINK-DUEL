@@ -45,16 +45,17 @@ public final class NativeRenderView extends GLSurfaceView {
             
             private int frames;
             private int floorLocation;
+            private int arenaLocation;
             @Override public void onSurfaceCreated(GL10 gl, EGLConfig config) {
                 GLES30.glClearColor(.08f,.11f,.15f,1f);
                 GLES30.glEnable(GLES30.GL_DEPTH_TEST);
                 program=GLES30.glCreateProgram();
-                int vs=shader(GLES30.GL_VERTEX_SHADER,"#version 300 es\nlayout(location=0) in vec3 p; uniform float angle; uniform float pitch; uniform float aspect; uniform vec2 cameraXZ; uniform int floorPass;  out vec3 localPosition; void main(){localPosition=p;float c=cos(angle),s=sin(angle);vec3 world=p+vec3(float(gl_InstanceID%7-3)*0.85,-0.3,-float(gl_InstanceID/7)*0.9);if(floorPass==1){world=vec3(p.x*90.0,-0.85+p.y*0.2,p.z*90.0-15.0);localPosition=world;}world.xz-=cameraXZ;vec3 q=vec3(c*world.x+s*world.z,world.y,-s*world.x+c*world.z);float cp=cos(pitch),sp=sin(pitch);q=vec3(q.x,cp*q.y-sp*q.z,sp*q.y+cp*q.z);float depth=-q.z;gl_Position=vec4(q.x*2.2/aspect,q.y*2.2,1.002002*depth-0.2002002,depth);}");
+                int vs=shader(GLES30.GL_VERTEX_SHADER,"#version 300 es\nlayout(location=0) in vec3 p; uniform float angle; uniform float pitch; uniform float aspect; uniform vec2 cameraXZ; uniform int floorPass; uniform int arenaPass;  out vec3 localPosition; void main(){localPosition=p;float c=cos(angle),s=sin(angle);vec3 world=p+vec3(float(gl_InstanceID%7-3)*0.85,-0.3,-float(gl_InstanceID/7)*0.9);if(arenaPass==1){int id=gl_InstanceID;world=id<2?vec3(p.x*45.0,p.y*5.0+0.7,p.z*0.5+(id==0?4.0:-25.0)):vec3(p.x*0.5+(id==2?-15.0:15.0),p.y*5.0+0.7,p.z*42.0-10.5);localPosition=world;}if(floorPass==1){world=vec3(p.x*90.0,-0.85+p.y*0.2,p.z*90.0-15.0);localPosition=world;}world.xz-=cameraXZ;vec3 q=vec3(c*world.x+s*world.z,world.y,-s*world.x+c*world.z);float cp=cos(pitch),sp=sin(pitch);q=vec3(q.x,cp*q.y-sp*q.z,sp*q.y+cp*q.z);float depth=-q.z;gl_Position=vec4(q.x*2.2/aspect,q.y*2.2,1.002002*depth-0.2002002,depth);}");
                 int fs=shader(GLES30.GL_FRAGMENT_SHADER,"#version 300 es\nprecision mediump float; in vec3 localPosition; uniform int floorPass; out vec4 color; void main(){vec3 n=normalize(cross(dFdx(localPosition),dFdy(localPosition)));float light=0.35+0.65*abs(dot(n,normalize(vec3(0.4,0.8,0.6))));vec3 base=vec3(0.25,0.75,0.85);if(floorPass==1){float tile=mod(floor(localPosition.x)+floor(localPosition.z),2.0);base=mix(vec3(0.20),vec3(0.27),tile);}color=vec4(base*light,1.0);}");
                 GLES30.glAttachShader(program,vs);GLES30.glAttachShader(program,fs);GLES30.glLinkProgram(program);
                 int[] status=new int[1];GLES30.glGetProgramiv(program,GLES30.GL_LINK_STATUS,status,0);if(status[0]==0)throw new IllegalStateException(GLES30.glGetProgramInfoLog(program));
                 angleLocation=GLES30.glGetUniformLocation(program,"angle");pitchLocation=GLES30.glGetUniformLocation(program,"pitch");
-                aspectLocation=GLES30.glGetUniformLocation(program,"aspect");cameraLocation=GLES30.glGetUniformLocation(program,"cameraXZ");floorLocation=GLES30.glGetUniformLocation(program,"floorPass");
+                aspectLocation=GLES30.glGetUniformLocation(program,"aspect");cameraLocation=GLES30.glGetUniformLocation(program,"cameraXZ");floorLocation=GLES30.glGetUniformLocation(program,"floorPass");arenaLocation=GLES30.glGetUniformLocation(program,"arenaPass");
                 
                 GLES30.glDeleteShader(vs);GLES30.glDeleteShader(fs);
                 float[] vertices={
@@ -84,8 +85,9 @@ public final class NativeRenderView extends GLSurfaceView {
                 GLES30.glUseProgram(program);GLES30.glBindVertexArray(vao);
                 GLES30.glUniform1f(angleLocation,yaw);GLES30.glUniform1f(pitchLocation,pitch);
                 GLES30.glUniform1f(aspectLocation,aspect);GLES30.glUniform2f(cameraLocation,cameraX,cameraZ);
-                GLES30.glUniform1i(floorLocation,1);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,1);
-                GLES30.glUniform1i(floorLocation,0);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,objectCount);
+                cameraX=Math.max(-14.5f,Math.min(14.5f,cameraX));cameraZ=Math.max(-24.5f,Math.min(3.5f,cameraZ));GLES30.glUniform2f(cameraLocation,cameraX,cameraZ);
+                GLES30.glUniform1i(arenaLocation,0);GLES30.glUniform1i(floorLocation,1);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,1);
+                GLES30.glUniform1i(floorLocation,0);GLES30.glUniform1i(arenaLocation,1);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,4);GLES30.glUniform1i(arenaLocation,0);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,objectCount);
                 frames++;
                 long now=System.nanoTime();
                 long elapsed=now-start;
