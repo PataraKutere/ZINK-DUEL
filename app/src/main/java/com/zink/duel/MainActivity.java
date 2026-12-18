@@ -279,6 +279,6 @@ public final class LocalBridge {
   web.evaluateJavascript("typeof window.duelNativeBack==='function' && window.duelNativeBack()",result->{if(!"true".equals(result))super.onBackPressed();});
  }
  @Override protected void onPause(){stopLanScan();stopLocal();signal("duel-native-input-cancel");if(web!=null)web.onPause();super.onPause();}
- @Override protected void onResume(){super.onResume();if(web!=null){web.onResume();signal("duel-native-resume");}}
+ @Override protected void onResume(){super.onResume();if(web!=null){web.onResume();preferGameRefresh();web.postDelayed(()->{if(web!=null&&hasWindowFocus())preferGameRefresh();},500);signal("duel-native-resume");}}
  @Override protected void onDestroy(){stopLanScan();stopLan();stopLocal();if(web!=null){web.destroy();web=null;}super.onDestroy();}
 }
