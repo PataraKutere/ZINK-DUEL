@@ -44,6 +44,7 @@ public final class NativeBenchmarkActivity extends Activity {
   }catch(IllegalArgumentException | IllegalStateException e){android.util.Log.w("ZinkNative","Surface refresh request unavailable",e);}
  }
  private void requestFastDisplay(){
+  GameRefreshPolicy.apply(this);
   if(surface==null)return;
   Display display=activeDisplay();
   if(display==null)return;

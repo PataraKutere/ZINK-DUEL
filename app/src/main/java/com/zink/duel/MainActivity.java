@@ -193,9 +193,7 @@ public class MainActivity extends Activity {
   stopLanScan();stopLan();int epoch=lanEpoch;
   LanGuest g=new LanGuest(code,(kind,value)->runOnUiThread(()->{if(lanEpoch==epoch&&localOrigin()){localEvent(kind,value);if(kind.equals("lan-close")||kind.equals("lan-error"))MainActivity.this.stopLan();}}));
   lanGuest=g;getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-  // Opt out of adaptive frame-rate power balancing where the platform exposes it.
-  try {android.view.Window.class.getMethod("setFrameRatePowerSavingsBalanced",boolean.class).invoke(getWindow(),false);}catch(ReflectiveOperationException | RuntimeException ignored){}
-g.start();
+  g.start();
  }
  private void startLan(){
   stopLanScan();stopLan();int epoch=lanEpoch;
@@ -267,6 +265,7 @@ public final class LocalBridge {
  }
  private void showError(String message){stopLanScan();stopLan();stopLocal();WebView old=web;web=null;TextView t=new TextView(this);t.setText(message);t.setTextSize(18);t.setPadding(32,32,32,32);setContentView(t);if(old!=null)try{old.destroy();}catch(RuntimeException ignored){}}
  private void preferGameRefresh(){
+   GameRefreshPolicy.apply(this);
    if(android.os.Build.VERSION.SDK_INT>=33){try{android.app.GameManager gm=getSystemService(android.app.GameManager.class);if(gm!=null)gm.setGameState(new android.app.GameState(false,android.app.GameState.MODE_GAMEPLAY_UNINTERRUPTIBLE));}catch(RuntimeException | LinkageError ignored){}}
 
    // Request the highest supported display cadence, without a game-side FPS cap.
@@ -287,6 +286,7 @@ public final class LocalBridge {
  org.json.JSONObject data=new org.json.JSONObject();
  data.put("displayHz",d==null?0:d.getRefreshRate());
  data.put("powerSave",pm!=null&&pm.isPowerSaveMode());
+ if(android.os.Build.VERSION.SDK_INT>=35)data.put("adaptivePowerBalance",getWindow().isFrameRatePowerSavingsBalanced());
  data.put("sdk",android.os.Build.VERSION.SDK_INT);
  data.put("requestedHz",getWindow().getAttributes().preferredRefreshRate);
  web.evaluateJavascript("window.duelNativeRefresh="+data.toString(),null);
