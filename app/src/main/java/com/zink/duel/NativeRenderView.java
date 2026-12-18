@@ -54,7 +54,7 @@ public final class NativeRenderView extends GLSurfaceView {
     private static int shader(int type,String source){
         int id=GLES30.glCreateShader(type);GLES30.glShaderSource(id,source);GLES30.glCompileShader(id);
         int[] status=new int[1];GLES30.glGetShaderiv(id,GLES30.GL_COMPILE_STATUS,status,0);
-        if(status[0]==0)throw new IllegalStateException(GLES30.glGetShaderInfoLog(id));
+        if(status[0]==0){String log=GLES30.glGetShaderInfoLog(id);GLES30.glDeleteShader(id);throw new IllegalStateException(log);}
         return id;
     }
     public interface FrameListener { void onFps(float fps); }
@@ -103,36 +103,34 @@ public final class NativeRenderView extends GLSurfaceView {
                     GLES30.glGenVertexArrays(1,ids,0);modelVao=ids[0];GLES30.glBindVertexArray(modelVao);
                     GLES30.glGenBuffers(1,ids,0);modelVbo=ids[0];GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,modelVbo);GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,mesh.length*4,mb,GLES30.GL_STATIC_DRAW);
                     GLES30.glVertexAttribPointer(0,3,GLES30.GL_FLOAT,false,12,0);GLES30.glEnableVertexAttribArray(0);modelVertices=mesh.length/3;
-                }catch(java.io.IOException e){android.util.Log.w("ZinkNative","Using fallback weapon geometry",e);}
+                }catch(java.io.IOException | IllegalArgumentException e){android.util.Log.w("ZinkNative","Using fallback weapon geometry",e);}
                 start=System.nanoTime();lastFrame=start;
                 frames=0;
             }
             @Override public void onSurfaceChanged(GL10 gl,int width,int height) {
                 GLES30.glViewport(0,0,width,height);
-                aspect=width/(float)Math.max(1,height);
+                aspect=Math.max(1,width)/(float)Math.max(1,height);
             }
             @Override public void onDrawFrame(GL10 gl) {
                 long tick=System.nanoTime();float dt=Math.max(0f,Math.min(.05f,(tick-lastFrame)*1e-9f));lastFrame=tick;
                 long input=movementInput;float f=Float.intBitsToFloat((int)(input>>>32)),st=Float.intBitsToFloat((int)input);float norm=Math.max(1f,(float)Math.hypot(f,st));long aim=aimSnapshot;float a=Float.intBitsToFloat((int)(aim>>>32)),framePitch=Float.intBitsToFloat((int)aim);
-                float nx=cameraX+(float)(Math.sin(a)*f+Math.cos(a)*st)*3f*dt/norm;
-                float nz=cameraZ+(float)(-Math.cos(a)*f+Math.sin(a)*st)*3f*dt/norm;
-                if(!blocked(nx,cameraZ))cameraX=nx;if(!blocked(cameraX,nz))cameraZ=nz;
+                if(f!=0f||st!=0f){float sin=(float)Math.sin(a),cos=(float)Math.cos(a),step=3f*dt/norm;float nx=cameraX+(sin*f+cos*st)*step;float nz=cameraZ+(-cos*f+sin*st)*step;if(!blocked(nx,cameraZ))cameraX=nx;if(!blocked(cameraX,nz))cameraZ=nz;}
                 GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
                 GLES30.glUseProgram(program);GLES30.glBindVertexArray(vao);
                 GLES30.glUniform1f(angleLocation,a);GLES30.glUniform1f(pitchLocation,framePitch);
-                GLES30.glUniform1f(aspectLocation,aspect);GLES30.glUniform2f(cameraLocation,cameraX,cameraZ);
+                GLES30.glUniform1f(aspectLocation,aspect);
                 cameraX=Math.max(-14.5f,Math.min(14.5f,cameraX));cameraZ=Math.max(-24.5f,Math.min(3.5f,cameraZ));GLES30.glUniform2f(cameraLocation,cameraX,cameraZ);
                 GLES30.glUniform1i(offsetLocation,0);GLES30.glUniform1i(hitLocation,-1);GLES30.glUniform1i(weaponLocation,0);GLES30.glUniform1i(arenaLocation,0);GLES30.glUniform1i(floorLocation,1);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,1);
                 GLES30.glUniform1i(floorLocation,0);GLES30.glUniform1i(arenaLocation,1);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,4);GLES30.glUniform1i(arenaLocation,0);GLES30.glUniform1i(hitLocation,tick-lastHitAt<HIT_FLASH_NS?lastHit:-1);int count=objectCount;int first=0;for(int i=0;i<=count;i++){if(i==count||respawnAt[i]>tick){if(i>first){GLES30.glUniform1i(offsetLocation,first);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,i-first);}first=i+1;}}GLES30.glUniform1i(offsetLocation,0);
-                GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT);GLES30.glUniform1i(weaponLocation,1);GLES30.glUniform1f(recoilLocation,.12f*Math.max(0f,1f-(System.nanoTime()-shotTime)/140000000f));if(modelVertices>0)GLES30.glBindVertexArray(modelVao);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,modelVertices>0?modelVertices:36,1);
+                GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT);GLES30.glUniform1i(weaponLocation,1);GLES30.glUniform1f(recoilLocation,.12f*Math.max(0f,1f-(tick-shotTime)/140000000f));if(modelVertices>0)GLES30.glBindVertexArray(modelVao);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,modelVertices>0?modelVertices:36,1);
                 frames++;
                 long now=System.nanoTime();
                 long elapsed=now-start;
                 if(elapsed>=1000000000L) {
-                    float fps=frames*1000000000f/elapsed;
+                    float fps=(float)(frames*1e9/elapsed);
                     frames=0;
                     start=now;
-                    if(listener!=null) post(()->listener.onFps(fps));
+                    if(listener!=null&&isAttachedToWindow()) post(()->listener.onFps(fps));
                 }
             }
         });
