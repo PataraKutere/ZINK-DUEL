@@ -29,8 +29,8 @@ public final class NativeRenderView extends GLSurfaceView {
                 GLES30.glClearColor(.08f,.11f,.15f,1f);
                 GLES30.glEnable(GLES30.GL_DEPTH_TEST);
                 program=GLES30.glCreateProgram();
-                int vs=shader(GLES30.GL_VERTEX_SHADER,"#version 300 es\nlayout(location=0) in vec3 p; uniform float angle; uniform float aspect; void main(){float c=cos(angle),s=sin(angle);gl_Position=vec4((c*p.x+s*p.z)/aspect,p.y,-s*p.x+c*p.z,1.0);}");
-                int fs=shader(GLES30.GL_FRAGMENT_SHADER,"#version 300 es\nprecision mediump float; out vec4 color; void main(){color=vec4(0.25,0.75,0.85,1.0);}");
+                int vs=shader(GLES30.GL_VERTEX_SHADER,"#version 300 es\nlayout(location=0) in vec3 p; uniform float angle; uniform float aspect; out vec3 localPosition; void main(){localPosition=p;float c=cos(angle),s=sin(angle);gl_Position=vec4((c*p.x+s*p.z)/aspect,p.y,-s*p.x+c*p.z,1.0);}");
+                int fs=shader(GLES30.GL_FRAGMENT_SHADER,"#version 300 es\nprecision mediump float; in vec3 localPosition; out vec4 color; void main(){vec3 n=normalize(cross(dFdx(localPosition),dFdy(localPosition)));float light=0.35+0.65*abs(dot(n,normalize(vec3(0.4,0.8,0.6))));color=vec4(vec3(0.25,0.75,0.85)*light,1.0);}");
                 GLES30.glAttachShader(program,vs);GLES30.glAttachShader(program,fs);GLES30.glLinkProgram(program);
                 int[] status=new int[1];GLES30.glGetProgramiv(program,GLES30.GL_LINK_STATUS,status,0);if(status[0]==0)throw new IllegalStateException(GLES30.glGetProgramInfoLog(program));
                 angleLocation=GLES30.glGetUniformLocation(program,"angle");
