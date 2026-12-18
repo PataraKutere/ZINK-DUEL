@@ -46,7 +46,7 @@ final class LanGuest implements AutoCloseable {
     if(fragments.size()+bytes.length>MAX)throw new IOException("message size");fragments.write(bytes);
     if(fin){events.event("lan-message",fragments.toString("UTF-8"));fragments=null;}
    }
-  }catch(Exception e){if(!closed&&!opened){String message=e instanceof SocketTimeoutException?"Odaya ulaşılamadı veya onay süresi doldu":e instanceof ConnectException?"Odaya ulaşılamadı · aynı Wi-Fi ve oda kodunu kontrol edin":e.getMessage();events.event("lan-error",message==null?"Oda bağlantısı kurulamadı":message);}}
+  }catch(Exception e){if(!closed&&!opened){String message=e instanceof SocketTimeoutException?"Odaya ulaşılamadı veya bağlantı süresi doldu":e instanceof ConnectException?"Odaya ulaşılamadı · aynı Wi-Fi ve oda kodunu kontrol edin":e.getMessage();events.event("lan-error",message==null?"Oda bağlantısı kurulamadı":message);}}
   finally{boolean notify=!closed;shutdown();if(notify&&opened)events.event("lan-close","");}
  }
  boolean send(String s){if(!connected||closed||s==null||s.length()>MAX)return false;byte[] data=s.getBytes(StandardCharsets.UTF_8);if(data.length>MAX)return false;if(!outgoing.offer(data)){events.event("lan-error","Yerel bağlantı kuyruğu doldu");shutdown();return false;}return true;}

@@ -45,7 +45,9 @@ for(const [name,html] of [['apk',apk],['web',web]]){
  console.log('PASS '+name+': trusted link parsing, malformed/ranked rejection, rotate/account wait and automatic online entry');
 }
 (async()=>{
- const {DuelRoom}=await import('../worker/worker.mjs');
+ const {DuelRoom,default:worker}=await import('../worker/worker.mjs');
+ const landing=await worker.fetch(new Request('https://zink-duel.28berat28.workers.dev/invite?roomInvite=EABC23'),{});
+ assert.equal(landing.status,200);assert((await landing.text()).includes('launchQuickInvite'));
  const empty=new DuelRoom({},{});
  const req=new Request('https://zink-duel.28berat28.workers.dev/room/EABC23?invite=1',{headers:{Upgrade:'websocket'}});
  assert.equal((await empty.fetch(req)).status,404);
