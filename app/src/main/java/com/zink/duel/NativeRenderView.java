@@ -22,7 +22,7 @@ public final class NativeRenderView extends GLSurfaceView {
         setPreserveEGLContextOnPause(true);
         setRenderer(new Renderer() {
             private long start;
-            private int program, vao, vbo;
+            private int program, vao, vbo, angleLocation;
             private int frames;
             @Override public void onSurfaceCreated(GL10 gl, EGLConfig config) {
                 GLES30.glClearColor(.08f,.11f,.15f,1f);
@@ -32,6 +32,7 @@ public final class NativeRenderView extends GLSurfaceView {
                 int fs=shader(GLES30.GL_FRAGMENT_SHADER,"#version 300 es\nprecision mediump float; out vec4 color; void main(){color=vec4(0.25,0.75,0.85,1.0);}");
                 GLES30.glAttachShader(program,vs);GLES30.glAttachShader(program,fs);GLES30.glLinkProgram(program);
                 int[] status=new int[1];GLES30.glGetProgramiv(program,GLES30.GL_LINK_STATUS,status,0);if(status[0]==0)throw new IllegalStateException(GLES30.glGetProgramInfoLog(program));
+                angleLocation=GLES30.glGetUniformLocation(program,"angle");
                 GLES30.glDeleteShader(vs);GLES30.glDeleteShader(fs);
                 float[] vertices={-.45f,-.45f,0,.45f,-.45f,0,0,.45f,0};
                 java.nio.FloatBuffer data=java.nio.ByteBuffer.allocateDirect(vertices.length*4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer();data.put(vertices).position(0);
@@ -47,7 +48,7 @@ public final class NativeRenderView extends GLSurfaceView {
             @Override public void onDrawFrame(GL10 gl) {
                 GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
                 GLES30.glUseProgram(program);GLES30.glBindVertexArray(vao);
-                GLES30.glUniform1f(GLES30.glGetUniformLocation(program,"angle"),(System.nanoTime()%6000000000L)/6000000000f*6.283185f);
+                GLES30.glUniform1f(angleLocation,(System.nanoTime()%6000000000L)/6000000000f*6.283185f);
                 GLES30.glDrawArrays(GLES30.GL_TRIANGLES,0,3);
                 frames++;
                 long now=System.nanoTime();
