@@ -17,7 +17,7 @@ public final class NativeRenderView extends GLSurfaceView {
     private volatile float cameraX=0f,cameraZ=2.4f;
     private volatile int objectCount=35;
     private final NativeRedline redline;
-    private volatile boolean exploring;
+    private volatile boolean exploring, comparisonActive;
     private final java.util.concurrent.atomic.AtomicInteger metricsEpoch=new java.util.concurrent.atomic.AtomicInteger();
     private volatile long shotTime;
     private static final long FIRE_INTERVAL_NS=100_000_000L;
@@ -32,7 +32,7 @@ public final class NativeRenderView extends GLSurfaceView {
     private long lastHitAt;
     private static final long HIT_FLASH_NS=150_000_000L;
     public int getHitCount(){return hitCount;}
-    public synchronized void fire(){if(exploring)return;final long firedAt=System.nanoTime();if(shotTime!=0&&firedAt-shotTime<FIRE_INTERVAL_NS)return;final long aim=aimSnapshot;final float shotYaw=Float.intBitsToFloat((int)(aim>>>32)),shotPitch=Float.intBitsToFloat((int)aim);shotTime=firedAt;queueEvent(()->{
+    public synchronized void fire(){if(exploring||comparisonActive)return;final long firedAt=System.nanoTime();if(shotTime!=0&&firedAt-shotTime<FIRE_INTERVAL_NS)return;final long aim=aimSnapshot;final float shotYaw=Float.intBitsToFloat((int)(aim>>>32)),shotPitch=Float.intBitsToFloat((int)aim);shotTime=firedAt;queueEvent(()->{
         double cp=Math.cos(shotPitch),dx=Math.sin(shotYaw)*cp,dy=-Math.sin(shotPitch),dz=-Math.cos(shotYaw)*cp;
         long now=System.nanoTime();double nearest=100;int hit=-1;double originX=cameraX,originZ=cameraZ;
         int count=objectCount;for(int i=0;i<count;i++){if(respawnAt[i]>now)continue;if(respawnAt[i]!=0){respawnAt[i]=0;targetHealth[i]=100;}double x=(i%7-3)*.85,z=-(i/7)*.9;
@@ -44,7 +44,8 @@ public final class NativeRenderView extends GLSurfaceView {
     });}
     private boolean blocked(float x,float z){if(exploring)return redline.blocked(x,z);if(x< -14.5f||x>14.5f||z< -24.5f||z>3.5f)return true;long now=System.nanoTime();int count=objectCount;int col=Math.round(x/.85f)+3,row=Math.round(-z/.9f);for(int rr=row-1;rr<=row+1;rr++)for(int cc=col-1;cc<=col+1;cc++){if(rr<0||cc<0||cc>=7||rr*7+cc>=count)continue;if(respawnAt[rr*7+cc]>now)continue;if(Math.abs(x-(cc-3)*.85f)<.55f&&Math.abs(z+rr*.9f)<.55f)return true;}return false;}
     private volatile long movementInput;
-    public void setMovement(float forward,float strafe){float f=Float.isFinite(forward)?Math.max(-1f,Math.min(1f,forward)):0f;float st=Float.isFinite(strafe)?Math.max(-1f,Math.min(1f,strafe)):0f;movementInput=((long)Float.floatToRawIntBits(f)<<32)|(Float.floatToRawIntBits(st)&0xffffffffL);}
+    public void setComparisonActive(boolean enabled){comparisonActive=enabled;movementInput=0;lookPointer=-1;}
+    public void setMovement(float forward,float strafe){if(comparisonActive){movementInput=0;return;}float f=Float.isFinite(forward)?Math.max(-1f,Math.min(1f,forward)):0f;float st=Float.isFinite(strafe)?Math.max(-1f,Math.min(1f,strafe)):0f;movementInput=((long)Float.floatToRawIntBits(f)<<32)|(Float.floatToRawIntBits(st)&0xffffffffL);}
     @Override public void onPause(){setMovement(0,0);lookPointer=-1;super.onPause();}
     private void resetPosition(){
         cameraX=exploring?NativeRedline.SPAWN_X:0f;
@@ -62,6 +63,7 @@ public final class NativeRenderView extends GLSurfaceView {
     public void setObjectCount(int count){objectCount=Math.max(1,Math.min(MAX_TARGETS,count));metricsEpoch.incrementAndGet();}
     public void move(float forward,float strafe){queueEvent(()->{float a=yaw;float nx=cameraX+(float)(Math.sin(a)*forward+Math.cos(a)*strafe);float nz=cameraZ+(float)(-Math.cos(a)*forward+Math.sin(a)*strafe);if(!blocked(nx,cameraZ))cameraX=nx;if(!blocked(cameraX,nz))cameraZ=nz;});}
     @Override public boolean onTouchEvent(android.view.MotionEvent event){
+        if(comparisonActive)return true;
         int action=event.getActionMasked();
         if(action==android.view.MotionEvent.ACTION_DOWN){lookPointer=event.getPointerId(0);lastX=event.getX();lastY=event.getY();return true;}
         if(action==android.view.MotionEvent.ACTION_MOVE){int i=event.findPointerIndex(lookPointer);if(i>=0){float x=event.getX(i),y=event.getY(i);yaw=(yaw+(x-lastX)*lookSensitivity)%(float)(2*Math.PI);pitch=Math.max(-1.4f,Math.min(1.4f,pitch+(y-lastY)*lookSensitivity));publishAim();lastX=x;lastY=y;}return true;}
