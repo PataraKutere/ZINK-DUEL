@@ -31,14 +31,14 @@ public class MainActivity extends Activity {
  private boolean versionMatches(String version){return version!=null&&version.equals(appVersion());}
  private void requestDirectHost(String version){
   if(!localOrigin())return;
-  if(versionMatches(version)){startLan();return;}
+  if(nativeOfflinePage()||versionMatches(version)){startLan();return;}
   stopLanScan();stopLan();stopLocal();openOfflineAction("&lanHost=1");
  }
  private void requestDirectJoin(String raw,String version){
   if(!localOrigin())return;
   try{
    LanCode code=LanCode.parse(raw);if(!code.address.isSiteLocalAddress())throw new IllegalArgumentException("local IP");
-   if(!versionMatches(version)){stopLanScan();stopLan();stopLocal();openOfflineAction("&lanJoin="+code.value);return;}
+   if(!nativeOfflinePage()&&!versionMatches(version)){stopLanScan();stopLan();stopLocal();openOfflineAction("&lanJoin="+code.value);return;}
    startLanGuest(code);
   }catch(Exception e){localEvent("lan-error","Oda kodunu kontrol edin (9 karakter)");}
  }
@@ -188,7 +188,8 @@ public class MainActivity extends Activity {
  private volatile LanRoom lanRoom;
  private volatile LanGuest lanGuest;
  private int lanEpoch=0;
- private void stopLan(){dismissLanQr();stopLanAd();lanEpoch++;LanRoom old=lanRoom;lanRoom=null;LanGuest guest=lanGuest;lanGuest=null;if(old!=null)old.close();if(guest!=null)guest.close();if(old!=null||guest!=null)getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}
+ private boolean lanStarting=false;
+ private void stopLan(){dismissLanQr();stopLanAd();lanEpoch++;lanStarting=false;LanRoom old=lanRoom;lanRoom=null;LanGuest guest=lanGuest;lanGuest=null;if(old!=null)old.close();if(guest!=null)guest.close();if(old!=null||guest!=null)getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}
  private void startLanGuest(LanCode code){
   stopLanScan();stopLan();int epoch=lanEpoch;
   LanGuest g=new LanGuest(code,(kind,value)->runOnUiThread(()->{if(lanEpoch==epoch&&localOrigin()){localEvent(kind,value);if(kind.equals("lan-close")||kind.equals("lan-error"))MainActivity.this.stopLan();}}));
@@ -197,15 +198,43 @@ public class MainActivity extends Activity {
   try {android.view.Window.class.getMethod("setFrameRatePowerSavingsBalanced",boolean.class).invoke(getWindow(),false);}catch(ReflectiveOperationException | RuntimeException ignored){}
 g.start();
  }
+ private void publishLanInvite(){
+  LanRoom room=lanRoom;
+  if(room!=null&&room.canInvite()&&localOrigin()){
+   localEvent("lan-url",room.url());localEvent("lan-code",room.code());
+  }
+ }
  private void startLan(){
-  stopLanScan();stopLan();int epoch=lanEpoch;
-  try(java.io.InputStream in=getAssets().open("offline/index.html");java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream()){
-   byte[] buf=new byte[8192];for(int n;(n=in.read(buf))!=-1;)bytes.write(buf,0,n);
-   LanRoom room=new LanRoom(bytes.toByteArray(),(kind,value)->runOnUiThread(()->{if(lanEpoch==epoch&&localOrigin()){if(kind.equals("lan-request")||kind.equals("lan-open")||kind.equals("lan-close")||kind.equals("lan-error"))dismissLanQr();if(kind.equals("lan-open")||kind.equals("lan-close")||kind.equals("lan-error"))stopLanAd();localEvent(kind,value);if(kind.equals("lan-close")||kind.equals("lan-error"))MainActivity.this.stopLan();}}));
-   lanRoom=room;getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);room.start();localEvent("lan-code",room.code());advertiseLan(room);
-  }catch(Exception e){stopLan();localEvent("lan-error","Wi-Fi veya hotspot adresi bulunamadı");}
+  if(lanStarting||lanRoom!=null){publishLanInvite();return;}
+  stopLanScan();stopLan();int epoch=lanEpoch;lanStarting=true;
+  new Thread(()->{
+   LanRoom created=null;
+   try(java.io.InputStream in=getAssets().open("offline/index.html");java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream()){
+    byte[] buf=new byte[8192];for(int n;(n=in.read(buf))!=-1;)bytes.write(buf,0,n);
+    created=new LanRoom(bytes.toByteArray(),(kind,value)->runOnUiThread(()->{
+     if(lanEpoch!=epoch||!localOrigin())return;
+     if(kind.equals("lan-request")||kind.equals("lan-open")||kind.equals("lan-close")||kind.equals("lan-error"))dismissLanQr();
+     if(kind.equals("lan-open")||kind.equals("lan-close")||kind.equals("lan-error"))stopLanAd();
+     localEvent(kind,value);
+     if(kind.equals("lan-close")||kind.equals("lan-error"))stopLan();
+    }));
+    LanRoom room=created;
+    runOnUiThread(()->{
+     if(lanEpoch!=epoch||!localOrigin()){room.close();return;}
+     lanStarting=false;lanRoom=room;
+     try{
+      getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+      room.start();publishLanInvite();advertiseLan(room);
+     }catch(RuntimeException e){stopLan();localEvent("lan-error","Yerel oda başlatılamadı");}
+    });
+   }catch(Exception e){
+    if(created!=null)created.close();
+    runOnUiThread(()->{if(lanEpoch==epoch&&localOrigin()){stopLan();localEvent("lan-error","Wi-Fi/hotspot IPv4 adresi veya boş LAN portu bulunamadı");}});
+   }
+  },"zink-lan-host").start();
  }
 public final class LocalBridge {
+  @JavascriptInterface public void requestLanInvite(){runOnUiThread(()->{if(localOrigin())publishLanInvite();});}
   @JavascriptInterface public void approveLan(){runOnUiThread(()->{if(localOrigin()&&lanRoom!=null)lanRoom.approve();});}
   @JavascriptInterface public void rejectLan(){runOnUiThread(()->{if(localOrigin()&&lanRoom!=null)lanRoom.reject();});}
   @JavascriptInterface public void scanLanRooms(){runOnUiThread(()->{if(localOrigin())scanLan();});}

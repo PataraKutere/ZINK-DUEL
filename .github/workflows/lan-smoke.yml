@@ -7,6 +7,7 @@ on:
       - 'app/src/main/java/com/zink/duel/LanGuest.java'
       - 'tools/LanRoomSmoke.java'
       - 'tools/offline-client-smoke.cjs'
+      - 'tools/lan-bridge-regression.cjs'
       - 'tools/account-sync-smoke.mjs'
       - 'worker/worker.mjs'
       - 'tools/mobile-ui-smoke.py'
@@ -35,6 +36,7 @@ jobs:
       - run: |
           node tools/account-sync-smoke.mjs
           node tools/offline-client-smoke.cjs
+          node tools/lan-bridge-regression.cjs
           node tools/nearby-protocol-smoke.cjs
       - run: |
           mkdir -p /tmp/zink-lan-test
@@ -53,3 +55,4 @@ jobs:
           name: mobile-ui
           path: ui-checks/*.png
           retention-days: 3
+

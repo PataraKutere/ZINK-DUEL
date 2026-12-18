@@ -26,7 +26,7 @@ final class LanRoom implements AutoCloseable {
  private volatile boolean connected=false;
  private final CountDownLatch approval=new CountDownLatch(1);
  synchronized void approve(){if(!closed&&peer!=null){approved=true;approval.countDown();}}
- void reject(){approval.countDown();close();}
+ synchronized void reject(){if(!approved)approval.countDown();}
  private final long expires=System.currentTimeMillis()+300000;
  LanRoom(byte[] page, Events events)throws Exception {this(page,events,pickAddress());}
  LanRoom(byte[] page, Events events, InetAddress ip)throws Exception {
@@ -70,7 +70,7 @@ final class LanRoom implements AutoCloseable {
    if((!target.equals("/socket/"+token)&&!target.equals("/native/"+roomCode.value))||!origin().equals(h.get("origin"))||!"websocket".equalsIgnoreCase(h.get("upgrade"))||!"13".equals(h.get("sec-websocket-version"))) {http(out,404,"Not Found","text/plain",new byte[0]);return;}
    String key=h.get("sec-websocket-key");if(key==null||Base64.getDecoder().decode(key).length!=16)return;
    synchronized(this){if(closed||peer!=null){http(out,409,"Conflict","text/plain",new byte[0]);return;}peer=s;attached=true;}
-   events.event("lan-request",s.getInetAddress().getHostAddress());if(!approval.await(25,TimeUnit.SECONDS)||!approved||closed){http(out,403,"Forbidden","text/plain",new byte[0]);return;}
+   events.event("lan-request",s.getInetAddress().getHostAddress());if(!approval.await(25,TimeUnit.SECONDS)||!approved||closed){http(out,403,"Forbidden","text/plain",new byte[0]);if(!closed)events.event("lan-error","Bağlantı reddedildi veya onay süresi doldu");return;}
    String accept=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1").digest((key+"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(StandardCharsets.US_ASCII)));
    out.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "+accept+"\r\n\r\n").getBytes(StandardCharsets.US_ASCII));out.flush();s.setSoTimeout(30000);
    Thread writer=new Thread(()->{try{while(!closed&&!s.isClosed()){String m=outgoing.poll(1,TimeUnit.SECONDS);if(m!=null)frame(out,1,m.getBytes(StandardCharsets.UTF_8));}}catch(Exception ignored){try{s.close();}catch(IOException ignored2){}}},"zink-lan-writer");writer.setDaemon(true);writer.start();
@@ -91,3 +91,4 @@ final class LanRoom implements AutoCloseable {
  boolean send(String s){if(closed||!connected||peer==null||s==null||s.length()>262144||s.getBytes(StandardCharsets.UTF_8).length>262144)return false;if(!outgoing.offer(s)){events.event("lan-error","Yerel bağlantı kuyruğu doldu");close();return false;}return true;}
  @Override public synchronized void close(){if(closed)return;closed=true;connected=false;approval.countDown();try{server.close();}catch(IOException ignored){}synchronized(clients){for(Socket s:clients)try{s.close();}catch(IOException ignored){}clients.clear();}pool.shutdownNow();outgoing.clear();}
 }
+
