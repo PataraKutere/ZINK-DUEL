@@ -5,7 +5,30 @@ import android.view.*;
 import android.widget.*;
 public final class NativeBenchmarkActivity extends Activity {
  private NativeRenderView surface;
- private void requestFastDisplay(){if(surface==null)return;Display display=getWindowManager().getDefaultDisplay();Display.Mode current=display.getMode(),best=current;for(Display.Mode m:display.getSupportedModes())if(m.getPhysicalWidth()==current.getPhysicalWidth()&&m.getPhysicalHeight()==current.getPhysicalHeight()&&m.getRefreshRate()>best.getRefreshRate())best=m;WindowManager.LayoutParams p=getWindow().getAttributes();p.preferredDisplayModeId=best.getModeId();p.preferredRefreshRate=best.getRefreshRate();getWindow().setAttributes(p);if(android.os.Build.VERSION.SDK_INT>=35)surface.setRequestedFrameRate(best.getRefreshRate());}
+ private float requestedHz;
+ private Display activeDisplay(){return android.os.Build.VERSION.SDK_INT>=30?getDisplay():getWindowManager().getDefaultDisplay();}
+ private void applySurfaceRate(SurfaceHolder holder){
+  if(android.os.Build.VERSION.SDK_INT<30||requestedHz<=0)return;
+  Surface target=holder.getSurface();
+  if(target!=null&&target.isValid())try{
+   target.setFrameRate(requestedHz,Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+  }catch(IllegalArgumentException | IllegalStateException e){android.util.Log.w("ZinkNative","Surface refresh request unavailable",e);}
+ }
+ private void requestFastDisplay(){
+  if(surface==null)return;
+  Display display=activeDisplay();
+  if(display==null)return;
+  Display.Mode current=display.getMode(),best=current;
+  for(Display.Mode m:display.getSupportedModes())
+   if(m.getPhysicalWidth()==current.getPhysicalWidth()&&m.getPhysicalHeight()==current.getPhysicalHeight()&&m.getRefreshRate()>best.getRefreshRate())best=m;
+  requestedHz=best.getRefreshRate();
+  WindowManager.LayoutParams p=getWindow().getAttributes();
+  if(p.preferredDisplayModeId!=best.getModeId()||p.preferredRefreshRate!=requestedHz){
+   p.preferredDisplayModeId=best.getModeId();p.preferredRefreshRate=requestedHz;getWindow().setAttributes(p);
+  }
+  if(android.os.Build.VERSION.SDK_INT>=35)surface.setRequestedFrameRate(requestedHz);
+  applySurfaceRate(surface.getHolder());
+ }
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -16,10 +39,20 @@ public final class NativeBenchmarkActivity extends Activity {
   fps.setTextColor(0xffffffff);fps.setTextSize(15);fps.setPadding(16,10,16,10);
   fps.setText("Native GLES 3 • measuring");
   fps.setBackgroundColor(0x99000000);
-  surface=new NativeRenderView(this,sample->fps.setText(String.format(java.util.Locale.US,
-      "Native GLES 3 • %.1f FPS / %.0f Hz\nP95 %.1f ms • >34 ms: %d/%d\nHP %d | İsabet %d | Eleme %d",
-      sample.fps,getWindowManager().getDefaultDisplay().getRefreshRate(),sample.p95Ms,
-      sample.slow,sample.frames,surface==null?100:surface.getTargetHp(),surface==null?0:surface.getHitCount(),surface==null?0:surface.getKillCount())));
+  surface=new NativeRenderView(this,sample->{
+   Display display=activeDisplay();
+   boolean map=surface!=null&&surface.isExploringRedline();
+   String stats=String.format(java.util.Locale.US,
+       "%s • %.1f FPS\nEkran %.0f Hz / istek %.0f Hz\nP95 %.1f ms • >34 ms: %d/%d",
+       map?"REDLINE":"FPS testi",sample.fps,display==null?0:display.getRefreshRate(),requestedHz,sample.p95Ms,sample.slow,sample.frames);
+   if(!map&&surface!=null)stats+="\nHP "+surface.getTargetHp()+" | İsabet "+surface.getHitCount()+" | Eleme "+surface.getKillCount();
+   fps.setText(stats);
+  });
+  surface.getHolder().addCallback(new SurfaceHolder.Callback(){
+   @Override public void surfaceCreated(SurfaceHolder holder){applySurfaceRate(holder);}
+   @Override public void surfaceChanged(SurfaceHolder holder,int format,int width,int height){applySurfaceRate(holder);}
+   @Override public void surfaceDestroyed(SurfaceHolder holder){}
+  });
   root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
   View cross=new View(this){private final android.graphics.Paint paint=new android.graphics.Paint(3);@Override protected void onDraw(android.graphics.Canvas c){super.onDraw(c);paint.setColor(0xffe6ffff);paint.setStrokeWidth(2f*getResources().getDisplayMetrics().density);float x=getWidth()/2f,y=getHeight()/2f;float d=getResources().getDisplayMetrics().density;float arm=15*d,gap=5*d;c.drawLine(x-arm,y,x-gap,y,paint);c.drawLine(x+gap,y,x+arm,y,paint);c.drawLine(x,y-arm,x,y-gap,paint);c.drawLine(x,y+gap,x,y+arm,paint);}};
   int crossSize=Math.round(48*getResources().getDisplayMetrics().density);root.addView(cross,new FrameLayout.LayoutParams(crossSize,crossSize,Gravity.CENTER));
@@ -39,6 +72,17 @@ public final class NativeBenchmarkActivity extends Activity {
   Button reset=new Button(this);reset.setText("Sıfırla");reset.setOnClickListener(v->surface.resetCamera());movement.addView(reset);
   root.addView(movement,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.LEFT));
   Button load=new Button(this);load.setText("35 / 350 / 700");final int[] levels={35,350,700};final int[] selected={0};load.setOnClickListener(v->{selected[0]=(selected[0]+1)%levels.length;surface.setObjectCount(levels[selected[0]]);load.setText("Nesne: "+levels[selected[0]]);});root.addView(load,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT));
+  Button explore=new Button(this);explore.setText("REDLINE");
+  explore.setEnabled(surface.canExploreRedline());
+  final boolean[] redlineMode={false};
+  explore.setOnClickListener(v->{
+   redlineMode[0]=!redlineMode[0];surface.setExploreRedline(redlineMode[0]);
+   fire.setEnabled(!redlineMode[0]);load.setEnabled(!redlineMode[0]);
+   explore.setText(redlineMode[0]?"FPS testine dön":"REDLINE");
+  });
+  FrameLayout.LayoutParams exploreParams=new FrameLayout.LayoutParams(-2,-2,Gravity.RIGHT|Gravity.BOTTOM);
+  exploreParams.bottomMargin=Math.round(56*getResources().getDisplayMetrics().density);
+  root.addView(explore,exploreParams);
   
  }
  @Override protected void onResume(){super.onResume();if(surface!=null){surface.onResume();requestFastDisplay();}}
