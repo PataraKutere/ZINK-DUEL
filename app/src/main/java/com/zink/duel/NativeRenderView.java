@@ -34,11 +34,11 @@ public final class NativeRenderView extends GLSurfaceView {
     });}
     private boolean blocked(float x,float z){if(x< -14.5f||x>14.5f||z< -24.5f||z>3.5f)return true;int col=Math.round(x/.85f)+3,row=Math.round(-z/.9f);for(int rr=row-1;rr<=row+1;rr++)for(int cc=col-1;cc<=col+1;cc++){if(rr<0||cc<0||cc>=7||rr*7+cc>=objectCount)continue;if(respawnAt[rr*7+cc]>System.nanoTime())continue;if(Math.abs(x-(cc-3)*.85f)<.55f&&Math.abs(z+rr*.9f)<.55f)return true;}return false;}
     private volatile float forwardInput,strafeInput;
-    public void setMovement(float forward,float strafe){forwardInput=forward;strafeInput=strafe;}
+    public void setMovement(float forward,float strafe){forwardInput=Float.isFinite(forward)?Math.max(-1f,Math.min(1f,forward)):0f;strafeInput=Float.isFinite(strafe)?Math.max(-1f,Math.min(1f,strafe)):0f;}
     @Override public void onPause(){setMovement(0,0);super.onPause();}
-    public void resetCamera(){queueEvent(()->{cameraX=0f;cameraZ=2.4f;yaw=0f;pitch=0f;});}
+    public void resetCamera(){setMovement(0,0);queueEvent(()->{cameraX=0f;cameraZ=2.4f;yaw=0f;pitch=0f;});}
     public void setObjectCount(int count){objectCount=Math.max(1,Math.min(3500,count));}
-    public void move(float forward,float strafe){queueEvent(()->{cameraX+=(float)(Math.sin(yaw)*forward+Math.cos(yaw)*strafe);cameraZ+=(float)(-Math.cos(yaw)*forward+Math.sin(yaw)*strafe);});}
+    public void move(float forward,float strafe){queueEvent(()->{float a=yaw;float nx=cameraX+(float)(Math.sin(a)*forward+Math.cos(a)*strafe);float nz=cameraZ+(float)(-Math.cos(a)*forward+Math.sin(a)*strafe);if(!blocked(nx,cameraZ))cameraX=nx;if(!blocked(cameraX,nz))cameraZ=nz;});}
     @Override public boolean onTouchEvent(android.view.MotionEvent event){
         int action=event.getActionMasked();
         if(action==android.view.MotionEvent.ACTION_DOWN){lookPointer=event.getPointerId(0);lastX=event.getX();lastY=event.getY();return true;}
