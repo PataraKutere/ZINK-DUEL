@@ -35,8 +35,8 @@ public final class NativeRenderView extends GLSurfaceView {
         lastHit=hit;if(hit>=0){lastHitAt=now;hitCount++;if(targetHealth[hit]==0)targetHealth[hit]=100;targetHealth[hit]=Math.max(0,targetHealth[hit]-25);targetHp=targetHealth[hit];if(targetHp==0){killCount++;respawnAt[hit]=now+RESPAWN_NS;}}
     });}
     private boolean blocked(float x,float z){if(x< -14.5f||x>14.5f||z< -24.5f||z>3.5f)return true;int col=Math.round(x/.85f)+3,row=Math.round(-z/.9f);for(int rr=row-1;rr<=row+1;rr++)for(int cc=col-1;cc<=col+1;cc++){if(rr<0||cc<0||cc>=7||rr*7+cc>=objectCount)continue;if(respawnAt[rr*7+cc]>System.nanoTime())continue;if(Math.abs(x-(cc-3)*.85f)<.55f&&Math.abs(z+rr*.9f)<.55f)return true;}return false;}
-    private volatile float forwardInput,strafeInput;
-    public void setMovement(float forward,float strafe){forwardInput=Float.isFinite(forward)?Math.max(-1f,Math.min(1f,forward)):0f;strafeInput=Float.isFinite(strafe)?Math.max(-1f,Math.min(1f,strafe)):0f;}
+    private volatile long movementInput;
+    public void setMovement(float forward,float strafe){float f=Float.isFinite(forward)?Math.max(-1f,Math.min(1f,forward)):0f;float st=Float.isFinite(strafe)?Math.max(-1f,Math.min(1f,strafe)):0f;movementInput=((long)Float.floatToRawIntBits(f)<<32)|(Float.floatToRawIntBits(st)&0xffffffffL);}
     @Override public void onPause(){setMovement(0,0);super.onPause();}
     public void resetCamera(){setMovement(0,0);queueEvent(()->{cameraX=0f;cameraZ=2.4f;yaw=0f;pitch=0f;});}
     public void setObjectCount(int count){objectCount=Math.max(1,Math.min(3500,count));}
@@ -109,7 +109,7 @@ public final class NativeRenderView extends GLSurfaceView {
             }
             @Override public void onDrawFrame(GL10 gl) {
                 long tick=System.nanoTime();float dt=Math.max(0f,Math.min(.05f,(tick-lastFrame)*1e-9f));lastFrame=tick;
-                float f=forwardInput,st=strafeInput;float norm=Math.max(1f,(float)Math.hypot(f,st));float a=yaw,framePitch=pitch;
+                long input=movementInput;float f=Float.intBitsToFloat((int)(input>>>32)),st=Float.intBitsToFloat((int)input);float norm=Math.max(1f,(float)Math.hypot(f,st));float a=yaw,framePitch=pitch;
                 float nx=cameraX+(float)(Math.sin(a)*f+Math.cos(a)*st)*3f*dt/norm;
                 float nz=cameraZ+(float)(-Math.cos(a)*f+Math.sin(a)*st)*3f*dt/norm;
                 if(!blocked(nx,cameraZ))cameraX=nx;if(!blocked(cameraX,nz))cameraZ=nz;
