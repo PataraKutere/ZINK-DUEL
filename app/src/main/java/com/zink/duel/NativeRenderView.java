@@ -34,7 +34,13 @@ public final class NativeRenderView extends GLSurfaceView {
                 int[] status=new int[1];GLES30.glGetProgramiv(program,GLES30.GL_LINK_STATUS,status,0);if(status[0]==0)throw new IllegalStateException(GLES30.glGetProgramInfoLog(program));
                 angleLocation=GLES30.glGetUniformLocation(program,"angle");
                 GLES30.glDeleteShader(vs);GLES30.glDeleteShader(fs);
-                float[] vertices={-.45f,-.45f,0,.45f,-.45f,0,0,.45f,0};
+                float[] vertices={
+                  -.35f,-.35f,.35f,.35f,-.35f,.35f,.35f,.35f,.35f, -.35f,-.35f,.35f,.35f,.35f,.35f,-.35f,.35f,.35f,
+                  -.35f,-.35f,-.35f,-.35f,.35f,-.35f,.35f,.35f,-.35f, -.35f,-.35f,-.35f,.35f,.35f,-.35f,.35f,-.35f,-.35f,
+                  -.35f,-.35f,-.35f,-.35f,-.35f,.35f,-.35f,.35f,.35f, -.35f,-.35f,-.35f,-.35f,.35f,.35f,-.35f,.35f,-.35f,
+                  .35f,-.35f,-.35f,.35f,.35f,-.35f,.35f,.35f,.35f, .35f,-.35f,-.35f,.35f,.35f,.35f,.35f,-.35f,.35f,
+                  -.35f,.35f,-.35f,-.35f,.35f,.35f,.35f,.35f,.35f, -.35f,.35f,-.35f,.35f,.35f,.35f,.35f,.35f,-.35f,
+                  -.35f,-.35f,-.35f,.35f,-.35f,-.35f,.35f,-.35f,.35f, -.35f,-.35f,-.35f,.35f,-.35f,.35f,-.35f,-.35f,.35f};
                 java.nio.FloatBuffer data=java.nio.ByteBuffer.allocateDirect(vertices.length*4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer();data.put(vertices).position(0);
                 int[] ids=new int[1];GLES30.glGenVertexArrays(1,ids,0);vao=ids[0];GLES30.glBindVertexArray(vao);
                 GLES30.glGenBuffers(1,ids,0);vbo=ids[0];GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,vbo);GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,vertices.length*4,data,GLES30.GL_STATIC_DRAW);
@@ -49,7 +55,7 @@ public final class NativeRenderView extends GLSurfaceView {
                 GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
                 GLES30.glUseProgram(program);GLES30.glBindVertexArray(vao);
                 GLES30.glUniform1f(angleLocation,(System.nanoTime()%6000000000L)/6000000000f*6.283185f);
-                GLES30.glDrawArrays(GLES30.GL_TRIANGLES,0,3);
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLES,0,36);
                 frames++;
                 long now=System.nanoTime();
                 long elapsed=now-start;
