@@ -10,9 +10,14 @@ import javax.microedition.khronos.opengles.GL10;
 public final class NativeRenderView extends GLSurfaceView {
     private volatile float yaw=0f, pitch=0f;
     private float lastX,lastY;
+    private int lookPointer=-1;
+    private volatile float cameraX=0f,cameraZ=2.4f;
+    public void move(float forward,float strafe){queueEvent(()->{cameraX+=(float)(Math.sin(yaw)*forward+Math.cos(yaw)*strafe);cameraZ+=(float)(-Math.cos(yaw)*forward+Math.sin(yaw)*strafe);});}
     @Override public boolean onTouchEvent(android.view.MotionEvent event){
-        if(event.getActionMasked()==android.view.MotionEvent.ACTION_DOWN){lastX=event.getX();lastY=event.getY();return true;}
-        if(event.getActionMasked()==android.view.MotionEvent.ACTION_MOVE){float x=event.getX();yaw+=(x-lastX)*0.006f;float y=event.getY();pitch=Math.max(-1.4f,Math.min(1.4f,pitch+(y-lastY)*0.006f));lastX=x;lastY=y;return true;}
+        int action=event.getActionMasked();
+        if(action==android.view.MotionEvent.ACTION_DOWN){lookPointer=event.getPointerId(0);lastX=event.getX();lastY=event.getY();return true;}
+        if(action==android.view.MotionEvent.ACTION_MOVE){int i=event.findPointerIndex(lookPointer);if(i>=0){float x=event.getX(i),y=event.getY(i);yaw=(yaw+(x-lastX)*0.006f)%(float)(2*Math.PI);pitch=Math.max(-1.4f,Math.min(1.4f,pitch+(y-lastY)*0.006f));lastX=x;lastY=y;}return true;}
+        if(action==android.view.MotionEvent.ACTION_CANCEL||action==android.view.MotionEvent.ACTION_UP||(action==android.view.MotionEvent.ACTION_POINTER_UP&&event.getPointerId(event.getActionIndex())==lookPointer))lookPointer=-1;
         return true;
     }
     private static int shader(int type,String source){
@@ -29,7 +34,7 @@ public final class NativeRenderView extends GLSurfaceView {
         setPreserveEGLContextOnPause(true);
         setRenderer(new Renderer() {
             private long start;
-            private int program, vao, vbo, angleLocation, aspectLocation,pitchLocation;
+            private int program, vao, vbo, angleLocation, aspectLocation,pitchLocation,cameraLocation;
             private float aspect=1f;
             
             private int frames;
@@ -37,12 +42,12 @@ public final class NativeRenderView extends GLSurfaceView {
                 GLES30.glClearColor(.08f,.11f,.15f,1f);
                 GLES30.glEnable(GLES30.GL_DEPTH_TEST);
                 program=GLES30.glCreateProgram();
-                int vs=shader(GLES30.GL_VERTEX_SHADER,"#version 300 es\nlayout(location=0) in vec3 p; uniform float angle; uniform float pitch; uniform float aspect;  out vec3 localPosition; void main(){localPosition=p;float c=cos(angle),s=sin(angle);vec3 world=p+vec3(float(gl_InstanceID%7-3)*0.85,-0.3,-float(gl_InstanceID/7)*1.1);world.z-=2.4;vec3 q=vec3(c*world.x+s*world.z,world.y,-s*world.x+c*world.z);float cp=cos(pitch),sp=sin(pitch);q=vec3(q.x,cp*q.y-sp*q.z,sp*q.y+cp*q.z);float depth=-q.z;gl_Position=vec4(q.x*2.2/aspect,q.y*2.2,1.020202*depth-0.2020202,depth);}");
+                int vs=shader(GLES30.GL_VERTEX_SHADER,"#version 300 es\nlayout(location=0) in vec3 p; uniform float angle; uniform float pitch; uniform float aspect; uniform vec2 cameraXZ;  out vec3 localPosition; void main(){localPosition=p;float c=cos(angle),s=sin(angle);vec3 world=p+vec3(float(gl_InstanceID%7-3)*0.85,-0.3,-float(gl_InstanceID/7)*1.1);world.xz-=cameraXZ;vec3 q=vec3(c*world.x+s*world.z,world.y,-s*world.x+c*world.z);float cp=cos(pitch),sp=sin(pitch);q=vec3(q.x,cp*q.y-sp*q.z,sp*q.y+cp*q.z);float depth=-q.z;gl_Position=vec4(q.x*2.2/aspect,q.y*2.2,1.020202*depth-0.2020202,depth);}");
                 int fs=shader(GLES30.GL_FRAGMENT_SHADER,"#version 300 es\nprecision mediump float; in vec3 localPosition; out vec4 color; void main(){vec3 n=normalize(cross(dFdx(localPosition),dFdy(localPosition)));float light=0.35+0.65*abs(dot(n,normalize(vec3(0.4,0.8,0.6))));color=vec4(vec3(0.25,0.75,0.85)*light,1.0);}");
                 GLES30.glAttachShader(program,vs);GLES30.glAttachShader(program,fs);GLES30.glLinkProgram(program);
                 int[] status=new int[1];GLES30.glGetProgramiv(program,GLES30.GL_LINK_STATUS,status,0);if(status[0]==0)throw new IllegalStateException(GLES30.glGetProgramInfoLog(program));
                 angleLocation=GLES30.glGetUniformLocation(program,"angle");pitchLocation=GLES30.glGetUniformLocation(program,"pitch");
-                aspectLocation=GLES30.glGetUniformLocation(program,"aspect");
+                aspectLocation=GLES30.glGetUniformLocation(program,"aspect");cameraLocation=GLES30.glGetUniformLocation(program,"cameraXZ");
                 
                 GLES30.glDeleteShader(vs);GLES30.glDeleteShader(fs);
                 float[] vertices={
@@ -67,7 +72,7 @@ public final class NativeRenderView extends GLSurfaceView {
                 GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
                 GLES30.glUseProgram(program);GLES30.glBindVertexArray(vao);
                 GLES30.glUniform1f(angleLocation,yaw);GLES30.glUniform1f(pitchLocation,pitch);
-                GLES30.glUniform1f(aspectLocation,aspect);
+                GLES30.glUniform1f(aspectLocation,aspect);GLES30.glUniform2f(cameraLocation,cameraX,cameraZ);
                 GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,35);
                 frames++;
                 long now=System.nanoTime();
