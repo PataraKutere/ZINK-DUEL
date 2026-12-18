@@ -96,7 +96,7 @@ public final class NativeRenderView extends GLSurfaceView {
             private float bobAmount;
             private int modelVao,modelVbo,modelVertices,modelColorLocation;
             private float[] modelColor={.18f,.20f,.23f};
-            private int program, vao, vbo, angleLocation, aspectLocation,pitchLocation,cameraLocation;
+            private int program, vao, vbo, rotationLocation, aspectLocation,cameraLocation;
             private float aspect=1f;
             private int mapPassLocation,eyeLocation;
             private int[] mapVaos=new int[0],mapCounts=new int[0];
@@ -109,11 +109,11 @@ public final class NativeRenderView extends GLSurfaceView {
                 GLES30.glClearColor(.08f,.11f,.15f,1f);
                 GLES30.glEnable(GLES30.GL_DEPTH_TEST);
                 program=GLES30.glCreateProgram();
-                int vs=shader(GLES30.GL_VERTEX_SHADER,"#version 300 es\nprecision highp float; precision highp int; layout(location=0) in vec3 p; uniform float angle; uniform float pitch; uniform float aspect; uniform vec2 cameraXZ; uniform int mapPass; uniform float mapEye; uniform int floorPass; uniform int arenaPass; uniform int instanceOffset; uniform int weaponPass; uniform float recoil; uniform vec2 modelBob;  out vec3 localPosition; flat out int instanceId; void main(){instanceId=gl_InstanceID+instanceOffset;localPosition=p;float c=cos(angle),s=sin(angle);vec3 world=p+vec3(float(instanceId%7-3)*0.85,-0.3,-float(instanceId/7)*0.9);if(arenaPass==1){int id=gl_InstanceID;world=id<2?vec3(p.x*45.0,p.y*5.0+0.7,p.z*0.5+(id==0?4.0:-25.0)):vec3(p.x*0.5+(id==2?-15.0:15.0),p.y*5.0+0.7,p.z*42.0-10.5);localPosition=world;}if(floorPass==1){world=vec3(p.x*90.0,-0.85+p.y*0.2,p.z*90.0-15.0);localPosition=world;}if(mapPass==1){world=p;world.y-=mapEye;localPosition=p;}world.xz-=cameraXZ;vec3 q=vec3(c*world.x+s*world.z,world.y,-s*world.x+c*world.z);float cp=cos(pitch),sp=sin(pitch);q=vec3(q.x,cp*q.y-sp*q.z,sp*q.y+cp*q.z);if(weaponPass==1){q=vec3(p.x*0.22+0.24+modelBob.x,p.y*0.20-0.24+modelBob.y-recoil*0.18,p.z*0.8-0.75+recoil);localPosition=p;}float depth=-q.z;gl_Position=vec4(q.x*2.2/aspect,q.y*2.2,1.002002*depth-0.2002002,depth);}");
+                int vs=shader(GLES30.GL_VERTEX_SHADER,"#version 300 es\nprecision highp float; precision highp int; layout(location=0) in vec3 p; uniform vec4 cameraRotation; uniform float aspect; uniform vec2 cameraXZ; uniform int mapPass; uniform float mapEye; uniform int floorPass; uniform int arenaPass; uniform int instanceOffset; uniform int weaponPass; uniform float recoil; uniform vec2 modelBob;  out vec3 localPosition; flat out int instanceId; void main(){instanceId=gl_InstanceID+instanceOffset;localPosition=p;float c=cameraRotation.x,s=cameraRotation.y;vec3 world=mapPass==1?p:p+vec3(float(instanceId%7-3)*0.85,-0.3,-float(instanceId/7)*0.9);if(arenaPass==1){int id=gl_InstanceID;world=id<2?vec3(p.x*45.0,p.y*5.0+0.7,p.z*0.5+(id==0?4.0:-25.0)):vec3(p.x*0.5+(id==2?-15.0:15.0),p.y*5.0+0.7,p.z*42.0-10.5);localPosition=world;}if(floorPass==1){world=vec3(p.x*90.0,-0.85+p.y*0.2,p.z*90.0-15.0);localPosition=world;}if(mapPass==1){world=p;world.y-=mapEye;localPosition=p;}world.xz-=cameraXZ;vec3 q=vec3(c*world.x+s*world.z,world.y,-s*world.x+c*world.z);float cp=cameraRotation.z,sp=cameraRotation.w;q=vec3(q.x,cp*q.y-sp*q.z,sp*q.y+cp*q.z);if(weaponPass==1){q=vec3(p.x*0.22+0.24+modelBob.x,p.y*0.20-0.24+modelBob.y-recoil*0.18,p.z*0.8-0.75+recoil);localPosition=p;}float depth=-q.z;gl_Position=vec4(q.x*2.2/aspect,q.y*2.2,1.002002*depth-0.2002002,depth);}");
                 int fs=shader(GLES30.GL_FRAGMENT_SHADER,"#version 300 es\nprecision highp float; precision highp int; in vec3 localPosition; flat in int instanceId; uniform int hitId; uniform int floorPass; uniform int weaponPass; uniform vec3 modelColor; uniform int mapPass; out vec4 color; void main(){vec3 n=normalize(cross(dFdx(localPosition),dFdy(localPosition)));float light=0.35+0.65*abs(dot(n,normalize(vec3(0.4,0.8,0.6))));vec3 base=vec3(0.25,0.75,0.85);if(floorPass==1){float tile=mod(floor(localPosition.x)+floor(localPosition.z),2.0);base=mix(vec3(0.20),vec3(0.27),tile);}if(floorPass==0&&weaponPass==0&&instanceId==hitId)base=vec3(0.9,0.3,0.12);if(weaponPass==1||mapPass==1)base=modelColor;color=vec4(base*light,1.0);}");
                 GLES30.glAttachShader(program,vs);GLES30.glAttachShader(program,fs);GLES30.glLinkProgram(program);
                 int[] status=new int[1];GLES30.glGetProgramiv(program,GLES30.GL_LINK_STATUS,status,0);if(status[0]==0){String log=GLES30.glGetProgramInfoLog(program);GLES30.glDeleteShader(vs);GLES30.glDeleteShader(fs);GLES30.glDeleteProgram(program);throw new IllegalStateException(log);}
-                angleLocation=GLES30.glGetUniformLocation(program,"angle");pitchLocation=GLES30.glGetUniformLocation(program,"pitch");
+                rotationLocation=GLES30.glGetUniformLocation(program,"cameraRotation");
                 aspectLocation=GLES30.glGetUniformLocation(program,"aspect");cameraLocation=GLES30.glGetUniformLocation(program,"cameraXZ");floorLocation=GLES30.glGetUniformLocation(program,"floorPass");arenaLocation=GLES30.glGetUniformLocation(program,"arenaPass");weaponLocation=GLES30.glGetUniformLocation(program,"weaponPass");recoilLocation=GLES30.glGetUniformLocation(program,"recoil");hitLocation=GLES30.glGetUniformLocation(program,"hitId");offsetLocation=GLES30.glGetUniformLocation(program,"instanceOffset");
                 
                 GLES30.glDeleteShader(vs);GLES30.glDeleteShader(fs);
@@ -184,14 +184,16 @@ public final class NativeRenderView extends GLSurfaceView {
                 float dt=lastFrame==0?0f:Math.max(0f,Math.min(.05f,(tick-lastFrame)*1e-9f));lastFrame=tick;
                 float previousX=cameraX,previousZ=cameraZ;
                 long input=movementInput;float f=Float.intBitsToFloat((int)(input>>>32)),st=Float.intBitsToFloat((int)input);float magnitudeSquared=f*f+st*st;float norm=magnitudeSquared>1f?(float)Math.sqrt(magnitudeSquared):1f;long aim=aimSnapshot;float a=Float.intBitsToFloat((int)(aim>>>32)),framePitch=Float.intBitsToFloat((int)aim);
-                if(dt>0f&&(f!=0f||st!=0f)){float sin=(float)Math.sin(a),cos=(float)Math.cos(a),step=3f*dt/norm;float nx=cameraX+(sin*f+cos*st)*step;float nz=cameraZ+(-cos*f+sin*st)*step;if(!blocked(nx,cameraZ))cameraX=nx;if(!blocked(cameraX,nz))cameraZ=nz;}
+                float sin=(float)Math.sin(a),cos=(float)Math.cos(a);
+                if(dt>0f&&(f!=0f||st!=0f)){float step=3f*dt/norm;float nx=cameraX+(sin*f+cos*st)*step;float nz=cameraZ+(-cos*f+sin*st)*step;if(!blocked(nx,cameraZ))cameraX=nx;if(!blocked(cameraX,nz))cameraZ=nz;}
                 float travel=(float)Math.hypot(cameraX-previousX,cameraZ-previousZ);
                 bobPhase=(bobPhase+travel*6.3)%(2*Math.PI);
                 float travelRatio=dt>0?Math.min(1f,travel/(3f*dt)):0f;
                 bobAmount+=(travelRatio-bobAmount)*Math.min(1f,dt*12f);
                 GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
                 GLES30.glUseProgram(program);GLES30.glBindVertexArray(vao);
-                GLES30.glUniform1f(angleLocation,a);GLES30.glUniform1f(pitchLocation,framePitch);
+                // Camera coefficients are constant for this frame, not work for every vertex.
+                GLES30.glUniform4f(rotationLocation,cos,sin,(float)Math.cos(framePitch),(float)Math.sin(framePitch));
                 GLES30.glUniform1f(aspectLocation,aspect);
                 GLES30.glUniform2f(cameraLocation,cameraX,cameraZ);
                 GLES30.glUniform1i(mapPassLocation,0);
