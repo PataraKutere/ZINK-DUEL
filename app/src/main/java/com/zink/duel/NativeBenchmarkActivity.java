@@ -16,10 +16,13 @@ public final class NativeBenchmarkActivity extends Activity {
   root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
   root.addView(fps,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT));
   setContentView(root);
+  if(android.os.Build.VERSION.SDK_INT>=35){surface.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);root.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);}
+  Button exit=new Button(this);exit.setText("Oyuna dön");exit.setOnClickListener(v->{startActivity(new android.content.Intent(this,MainActivity.class));finish();});root.addView(exit,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT));
   Display display=getWindowManager().getDefaultDisplay();
   Display.Mode current=display.getMode(),best=current;
   for(Display.Mode m:display.getSupportedModes())if(m.getPhysicalWidth()==current.getPhysicalWidth()&&m.getPhysicalHeight()==current.getPhysicalHeight()&&m.getRefreshRate()>best.getRefreshRate())best=m;
   WindowManager.LayoutParams p=getWindow().getAttributes();p.preferredDisplayModeId=best.getModeId();p.preferredRefreshRate=best.getRefreshRate();getWindow().setAttributes(p);
+  if(android.os.Build.VERSION.SDK_INT>=35){surface.setRequestedFrameRate(best.getRefreshRate());root.setRequestedFrameRate(best.getRefreshRate());}
  }
  @Override protected void onResume(){super.onResume();if(surface!=null)surface.onResume();}
  @Override protected void onPause(){if(surface!=null)surface.onPause();super.onPause();}
