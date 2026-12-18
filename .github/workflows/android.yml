@@ -34,7 +34,9 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" > /tmp/zink-fpslab-badging.txt
           grep -F "package: name='com.zink.duel.fpslab'" /tmp/zink-fpslab-badging.txt
-          grep -F "application-label:'ZINK DUEL FPS Lab'" /tmp/zink-fpslab-badging.txt
+          # Literal application labels are not listed in badging; check the installed manifest.
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump xmltree "$apk" --file AndroidManifest.xml > /tmp/zink-fpslab-manifest.txt
+          grep -F 'ZINK DUEL FPS Lab' /tmp/zink-fpslab-manifest.txt
           cp "$apk" "$RUNNER_TEMP/ZINK-DUEL-FPS-Lab.apk"
       - uses: actions/upload-artifact@v4
         if: github.ref_name == 'native-gles'
