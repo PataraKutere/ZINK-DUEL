@@ -267,7 +267,7 @@ public final class LocalBridge {
     android.view.Display display=android.os.Build.VERSION.SDK_INT>=30?getDisplay():getWindowManager().getDefaultDisplay();
     if(display!=null){android.view.Display.Mode current=display.getMode(),best=current;
      for(android.view.Display.Mode mode:display.getSupportedModes())if(mode.getPhysicalWidth()==current.getPhysicalWidth()&&mode.getPhysicalHeight()==current.getPhysicalHeight()&&mode.getRefreshRate()>best.getRefreshRate())best=mode;
-     android.view.WindowManager.LayoutParams attrs=getWindow().getAttributes();if(attrs.preferredDisplayModeId!=best.getModeId()||attrs.preferredRefreshRate!=best.getRefreshRate()){attrs.preferredDisplayModeId=best.getModeId();attrs.preferredRefreshRate=best.getRefreshRate();getWindow().setAttributes(attrs); }
+     android.view.WindowManager.LayoutParams attrs=getWindow().getAttributes();if(attrs.preferredDisplayModeId!=best.getModeId()||attrs.preferredRefreshRate!=best.getRefreshRate()){attrs.preferredDisplayModeId=best.getModeId();attrs.preferredRefreshRate=best.getRefreshRate();getWindow().setAttributes(attrs); } if(android.os.Build.VERSION.SDK_INT>=35&&web!=null){web.setRequestedFrameRate(best.getRefreshRate());getWindow().getDecorView().setRequestedFrameRate(best.getRefreshRate());}
     }
    } catch(RuntimeException | LinkageError e){android.util.Log.w("ZinkDuel","Optional refresh preference",e);}
  }
