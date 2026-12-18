@@ -42,3 +42,16 @@ let scale=1,pressure={low:0};for(let j=0;j<5;j++)scale=perf.graphicsStep(scale,p
 assert.equal(scale,.55);assert.equal(perf.mobileTuning('auto',scale,true).budget,760000);
 console.log('PASS mobile frame scheduling, 30–240 Hz, adaptive overlay and full quality fallback');
 
+
+// Native GLES remains opt-in, and even the legacy half-rate preference must never skip frames.
+for(const hz of [30,60,90,120,144,165,240,360]){
+ let tick={last:0,period:16.67,skip:false};for(let i=1;i<=hz*3;i++){tick=perf.pacedFrame(i*1000/hz,tick,true);assert(tick.draw)}
+}
+const manifest=fs.readFileSync('app/src/main/AndroidManifest.xml','utf8');
+const renderer=fs.readFileSync('app/src/main/java/com/zink/duel/NativeRenderView.java','utf8');
+assert(manifest.includes('android:name=".NativeBenchmarkActivity" android:exported="false"'));
+assert(native.includes('openNativeGlesTest()'));
+assert(script.includes("typeof window.ZinkLocal?.openNativeGlesTest!=='function'"));
+assert(renderer.includes('EGL14.eglSwapInterval(display,desired)'));
+assert(renderer.includes('RENDERMODE_CONTINUOUSLY'));
+console.log('PASS native GLES opt-in bridge, EGL VSync request and unlimited callback scheduling');
