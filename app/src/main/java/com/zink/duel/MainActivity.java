@@ -233,7 +233,10 @@ g.start();
    }
   },"zink-lan-host").start();
  }
+private boolean nativeTestOpen=false;
 public final class LocalBridge {
+  @JavascriptInterface public void openNativeGlesTest(){runOnUiThread(()->{if(!localOrigin()||nativeTestOpen||lanRoom!=null||lanGuest!=null)return;try{nativeTestOpen=true;startActivity(new android.content.Intent(MainActivity.this,NativeBenchmarkActivity.class));}catch(RuntimeException e){nativeTestOpen=false;localEvent("lan-error","Native GLES testi açılamadı");}});}
+
   @JavascriptInterface public void requestLanInvite(){runOnUiThread(()->{if(localOrigin())publishLanInvite();});}
   @JavascriptInterface public void scanLanRooms(){runOnUiThread(()->{if(localOrigin())scanLan();});}
   @JavascriptInterface public void stopLanScan(){runOnUiThread(()->{if(localOrigin())MainActivity.this.stopLanScan();});}
@@ -316,6 +319,7 @@ public final class LocalBridge {
  }
  private void showError(String message){stopLanScan();stopLan();stopLocal();WebView old=web;web=null;TextView t=new TextView(this);t.setText(message);t.setTextSize(18);t.setPadding(32,32,32,32);setContentView(t);if(old!=null)try{old.destroy();}catch(RuntimeException ignored){}}
  private void preferGameRefresh(){
+   GameRefreshPolicy.apply(this);
    if(android.os.Build.VERSION.SDK_INT>=33){try{android.app.GameManager gm=getSystemService(android.app.GameManager.class);if(gm!=null)gm.setGameState(new android.app.GameState(false,android.app.GameState.MODE_GAMEPLAY_UNINTERRUPTIBLE));}catch(RuntimeException | LinkageError ignored){}}
 
    // Request the highest supported display cadence, without a game-side FPS cap.
@@ -349,6 +353,6 @@ public final class LocalBridge {
   web.evaluateJavascript("typeof window.duelNativeBack==='function' && window.duelNativeBack()",result->{if(!"true".equals(result))super.onBackPressed();});
  }
  @Override protected void onPause(){stopLanScan();stopLocal();signal("duel-native-input-cancel");if(web!=null)web.onPause();super.onPause();}
- @Override protected void onResume(){super.onResume();if(web!=null){web.onResume();preferGameRefresh();web.postDelayed(()->{if(web!=null&&hasWindowFocus())preferGameRefresh();},500);signal("duel-native-resume");}}
+ @Override protected void onResume(){super.onResume();nativeTestOpen=false;if(web!=null){web.onResume();preferGameRefresh();web.postDelayed(()->{if(web!=null&&hasWindowFocus())preferGameRefresh();},500);signal("duel-native-resume");}}
  @Override protected void onDestroy(){stopLanScan();stopLan();stopLocal();if(web!=null){web.destroy();web=null;}super.onDestroy();}
 }
