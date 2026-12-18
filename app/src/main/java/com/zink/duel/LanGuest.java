@@ -26,7 +26,7 @@ final class LanGuest implements AutoCloseable {
    String host=code.address.getHostAddress()+":"+code.port;
    String req="GET /native/"+code.value+" HTTP/1.1\r\nHost: "+host+"\r\nOrigin: "+code.origin()+"\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: "+key+"\r\nSec-WebSocket-Version: 13\r\n\r\n";
    out.write(req.getBytes(StandardCharsets.US_ASCII));out.flush();
-   String[] lines=readHeader(in).split("\r\n");String status=lines[0];if(!status.startsWith("HTTP/1.1 101 ")){if(status.contains(" 404 "))throw new IOException("Oda kodu hatalı veya oda kapanmış");if(status.contains(" 409 "))throw new IOException("Oda dolu");if(status.contains(" 403 "))throw new IOException("Bağlantı onaylanmadı");throw new IOException("Odaya bağlanılamadı");}
+   String[] lines=readHeader(in).split("\r\n");String status=lines[0];if(!status.startsWith("HTTP/1.1 101 ")){if(status.contains(" 404 "))throw new IOException("Oda kodu hatalı veya oda kapanmış");if(status.contains(" 409 "))throw new IOException("Oda dolu");if(status.contains(" 403 "))throw new IOException("Oda bağlantıyı kabul etmedi");throw new IOException("Odaya bağlanılamadı");}
    Map<String,String> h=new HashMap<>();for(int i=1;i<lines.length;i++){int j=lines[i].indexOf(':');if(j>0)h.put(lines[i].substring(0,j).toLowerCase(Locale.ROOT),lines[i].substring(j+1).trim());}
    String expected=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1").digest((key+"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(StandardCharsets.US_ASCII)));
    if(!expected.equals(h.get("sec-websocket-accept"))||!"websocket".equalsIgnoreCase(h.get("upgrade")))throw new IOException("Geçersiz oda cevabı");
@@ -46,7 +46,7 @@ final class LanGuest implements AutoCloseable {
     if(fragments.size()+bytes.length>MAX)throw new IOException("message size");fragments.write(bytes);
     if(fin){events.event("lan-message",fragments.toString("UTF-8"));fragments=null;}
    }
-  }catch(Exception e){if(!closed&&!opened){String message=e instanceof SocketTimeoutException?"Odaya ulaşılamadı veya onay süresi doldu":e instanceof ConnectException?"Odaya ulaşılamadı · aynı Wi-Fi ve oda kodunu kontrol edin":e.getMessage();events.event("lan-error",message==null?"Oda bağlantısı kurulamadı":message);}}
+  }catch(Exception e){if(!closed&&!opened){String message=e instanceof SocketTimeoutException?"Odaya ulaşılamadı veya bağlantı süresi doldu":e instanceof ConnectException?"Odaya ulaşılamadı · aynı Wi-Fi ve oda kodunu kontrol edin":e.getMessage();events.event("lan-error",message==null?"Oda bağlantısı kurulamadı":message);}}
   finally{boolean notify=!closed;shutdown();if(notify&&opened)events.event("lan-close","");}
  }
  boolean send(String s){if(!connected||closed||s==null||s.length()>MAX)return false;byte[] data=s.getBytes(StandardCharsets.UTF_8);if(data.length>MAX)return false;if(!outgoing.offer(data)){events.event("lan-error","Yerel bağlantı kuyruğu doldu");shutdown();return false;}return true;}
@@ -57,3 +57,4 @@ final class LanGuest implements AutoCloseable {
  private synchronized void shutdown(){if(closed)return;closed=true;connected=false;Socket s=socket;if(s!=null)try{s.close();}catch(IOException ignored){}if(writer!=null)writer.interrupt();outgoing.clear();}
  @Override public void close(){shutdown();}
 }
+

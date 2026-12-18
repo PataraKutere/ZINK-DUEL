@@ -22,11 +22,7 @@ final class LanRoom implements AutoCloseable {
  private final Set<Socket> clients=Collections.synchronizedSet(new HashSet<>());
  private volatile boolean closed=false;
  private volatile Socket peer;
- private volatile boolean approved=false;
  private volatile boolean connected=false;
- private final CountDownLatch approval=new CountDownLatch(1);
- synchronized void approve(){if(!closed&&peer!=null){approved=true;approval.countDown();}}
- void reject(){approval.countDown();close();}
  private final long expires=System.currentTimeMillis()+300000;
  LanRoom(byte[] page, Events events)throws Exception {this(page,events,pickAddress());}
  LanRoom(byte[] page, Events events, InetAddress ip)throws Exception {
@@ -69,8 +65,8 @@ final class LanRoom implements AutoCloseable {
    if(target.equals("/join/"+token)){http(out,200,"OK","text/html;charset=UTF-8",page);return;}
    if((!target.equals("/socket/"+token)&&!target.equals("/native/"+roomCode.value))||!origin().equals(h.get("origin"))||!"websocket".equalsIgnoreCase(h.get("upgrade"))||!"13".equals(h.get("sec-websocket-version"))) {http(out,404,"Not Found","text/plain",new byte[0]);return;}
    String key=h.get("sec-websocket-key");if(key==null||Base64.getDecoder().decode(key).length!=16)return;
-   synchronized(this){if(closed||peer!=null){http(out,409,"Conflict","text/plain",new byte[0]);return;}peer=s;attached=true;}
-   events.event("lan-request",s.getInetAddress().getHostAddress());if(!approval.await(25,TimeUnit.SECONDS)||!approved||closed){http(out,403,"Forbidden","text/plain",new byte[0]);return;}
+   synchronized(this){if(closed||System.currentTimeMillis()>=expires){http(out,404,"Not Found","text/plain",new byte[0]);return;}if(peer!=null){http(out,409,"Conflict","text/plain",new byte[0]);return;}peer=s;attached=true;}
+   if(closed)return;
    String accept=Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-1").digest((key+"258EAFA5-E914-47DA-95CA-C5AB0DC85B11").getBytes(StandardCharsets.US_ASCII)));
    out.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "+accept+"\r\n\r\n").getBytes(StandardCharsets.US_ASCII));out.flush();s.setSoTimeout(30000);
    Thread writer=new Thread(()->{try{while(!closed&&!s.isClosed()){String m=outgoing.poll(1,TimeUnit.SECONDS);if(m!=null)frame(out,1,m.getBytes(StandardCharsets.UTF_8));}}catch(Exception ignored){try{s.close();}catch(IOException ignored2){}}},"zink-lan-writer");writer.setDaemon(true);writer.start();
@@ -89,5 +85,6 @@ final class LanRoom implements AutoCloseable {
  private static byte[] readBytes(InputStream in,int n)throws IOException{byte[] b=new byte[n];int off=0;while(off<n){int r=in.read(b,off,n-off);if(r<0)throw new EOFException();off+=r;}return b;}
  private static void frame(OutputStream out,int op,byte[] b)throws IOException{synchronized(out){out.write(128|op);int n=b.length;if(n<126)out.write(n);else if(n<=65535){out.write(126);out.write(n>>8);out.write(n);}else{out.write(127);for(int k=7;k>=0;k--)out.write((int)(((long)n)>>(8*k))&255);}out.write(b);out.flush();}}
  boolean send(String s){if(closed||!connected||peer==null||s==null||s.length()>262144||s.getBytes(StandardCharsets.UTF_8).length>262144)return false;if(!outgoing.offer(s)){events.event("lan-error","Yerel bağlantı kuyruğu doldu");close();return false;}return true;}
- @Override public synchronized void close(){if(closed)return;closed=true;connected=false;approval.countDown();try{server.close();}catch(IOException ignored){}synchronized(clients){for(Socket s:clients)try{s.close();}catch(IOException ignored){}clients.clear();}pool.shutdownNow();outgoing.clear();}
+ @Override public synchronized void close(){if(closed)return;closed=true;connected=false;try{server.close();}catch(IOException ignored){}synchronized(clients){for(Socket s:clients)try{s.close();}catch(IOException ignored){}clients.clear();}pool.shutdownNow();outgoing.clear();}
 }
+

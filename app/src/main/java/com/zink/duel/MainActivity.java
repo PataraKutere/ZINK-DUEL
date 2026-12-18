@@ -7,6 +7,40 @@ import android.view.View;
 import android.widget.TextView;
 public class MainActivity extends Activity {
  private WebView web;
+ private android.speech.tts.TextToSpeech headshotTts;
+ private boolean headshotTtsReady=false;
+ private android.widget.FrameLayout gameRoot;
+ private volatile NativeMatchView nativeMatch;
+ private volatile boolean nativeMatchAuthorized=false;
+ private volatile int requestedNativeSession=0,failedNativeSession=0;
+ private boolean supportsNativeMatch(){
+  android.app.ActivityManager manager=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
+  return manager!=null&&manager.getDeviceConfigurationInfo().reqGlEsVersion>=0x30000;
+ }
+ private void closeNativeMatch(){
+  requestedNativeSession=0;
+  NativeMatchView old=nativeMatch;nativeMatch=null;
+  if(old!=null){try{old.onPause();}catch(RuntimeException ignored){}if(gameRoot!=null)gameRoot.removeView(old);}
+ }
+ private void createNativeMatch(int session,boolean vsync,int width,int height){
+  if(requestedNativeSession!=session||!nativeMatchAuthorized||!localOrigin()||gameRoot==null)return;
+  NativeMatchView old=nativeMatch;
+  if(old!=null){if(old.session==session)return;nativeMatch=null;try{old.onPause();}catch(RuntimeException ignored){}gameRoot.removeView(old);}
+  try{
+   if(!supportsNativeMatch())throw new IllegalStateException("GLES 3 unavailable");
+   NativeMatchView view=new NativeMatchView(this,session,vsync);
+   view.resizeSurface(width,height);gameRoot.addView(view,0,new android.widget.FrameLayout.LayoutParams(-1,-1));
+   nativeMatch=view;
+   if(android.os.Build.VERSION.SDK_INT>=35){float hz=getWindow().getAttributes().preferredRefreshRate;if(hz>0)view.setRequestedFrameRate(hz);}
+   view.getHolder().addCallback(new android.view.SurfaceHolder.Callback(){
+    public void surfaceCreated(android.view.SurfaceHolder holder){applyRate(holder);}
+    public void surfaceChanged(android.view.SurfaceHolder holder,int format,int width,int height){applyRate(holder);}
+    public void surfaceDestroyed(android.view.SurfaceHolder holder){}
+    private void applyRate(android.view.SurfaceHolder holder){if(android.os.Build.VERSION.SDK_INT>=30){float hz=getWindow().getAttributes().preferredRefreshRate;try{if(hz>0&&holder.getSurface().isValid())holder.getSurface().setFrameRate(hz,android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);}catch(RuntimeException ignored){}}}
+   });
+  }catch(RuntimeException|LinkageError e){failedNativeSession=session;android.util.Log.e("ZinkNativeMatch","Surface fallback",e);}
+ }
+
 
  private static final String OFFLINE_PATH="/__native_offline__/index.html";
  private boolean offlineFallback=false;
@@ -31,14 +65,14 @@ public class MainActivity extends Activity {
  private boolean versionMatches(String version){return version!=null&&version.equals(appVersion());}
  private void requestDirectHost(String version){
   if(!localOrigin())return;
-  if(versionMatches(version)){startLan();return;}
+  if(nativeOfflinePage()||versionMatches(version)){startLan();return;}
   stopLanScan();stopLan();stopLocal();openOfflineAction("&lanHost=1");
  }
  private void requestDirectJoin(String raw,String version){
   if(!localOrigin())return;
   try{
    LanCode code=LanCode.parse(raw);if(!code.address.isSiteLocalAddress())throw new IllegalArgumentException("local IP");
-   if(!versionMatches(version)){stopLanScan();stopLan();stopLocal();openOfflineAction("&lanJoin="+code.value);return;}
+   if(!nativeOfflinePage()&&!versionMatches(version)){stopLanScan();stopLan();stopLocal();openOfflineAction("&lanJoin="+code.value);return;}
    startLanGuest(code);
   }catch(Exception e){localEvent("lan-error","Oda kodunu kontrol edin (9 karakter)");}
  }
@@ -155,7 +189,7 @@ public class MainActivity extends Activity {
  }
  private void shareLan(){
   LanRoom room=lanRoom;if(room==null)return;
-  android.content.Intent i=new android.content.Intent(android.content.Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(android.content.Intent.EXTRA_TEXT,room.url());startActivity(android.content.Intent.createChooser(i,"Yerel oda adresi"));
+  android.content.Intent i=new android.content.Intent(android.content.Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(android.content.Intent.EXTRA_TEXT,room.url()+"\nAPK: zinkduel://lan?code="+room.code());startActivity(android.content.Intent.createChooser(i,"Yerel oda adresi"));
  }
 
  private android.app.AlertDialog lanQrDialog;
@@ -179,7 +213,7 @@ public class MainActivity extends Activity {
    android.widget.LinearLayout content=new android.widget.LinearLayout(this);
    content.setOrientation(android.widget.LinearLayout.HORIZONTAL);content.setGravity(android.view.Gravity.CENTER_VERTICAL);content.setPadding(padding,padding,padding,padding);
    content.addView(image,new android.widget.LinearLayout.LayoutParams(side,side));
-   android.widget.TextView label=new android.widget.TextView(this);label.setPadding(padding,0,0,0);label.setText("Aynı Wi-Fi / hotspot ağına bağlan.\n\nArkadaşın iPhone kamerası veya Android QR okuyucusu ile kodu taratsın. Açılan sayfadan yerel odaya katılsın.\n\nBağlantı isteği gelince burada onayla.\n\n"+room.url());
+   android.widget.TextView label=new android.widget.TextView(this);label.setPadding(padding,0,0,0);label.setText("Aynı Wi-Fi / hotspot ağına bağlan.\n\nArkadaşın iPhone kamerası veya Android QR okuyucusu ile kodu taratsın. Açılan sayfadan yerel odaya katılsın.\n\nGeçerli daveti açan ilk oyuncu otomatik katılır.\n\n"+room.url());
    label.setTextSize(14);content.addView(label,new android.widget.LinearLayout.LayoutParams(0,-2,1f));
    android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("İNTERNETSİZ ODA DAVETİ").setView(content).setPositiveButton("KAPAT",null).create();
    dialog.setOnDismissListener(v->{if(lanQrDialog==dialog)lanQrDialog=null;});lanQrDialog=dialog;dialog.show();
@@ -188,7 +222,8 @@ public class MainActivity extends Activity {
  private volatile LanRoom lanRoom;
  private volatile LanGuest lanGuest;
  private int lanEpoch=0;
- private void stopLan(){dismissLanQr();stopLanAd();lanEpoch++;LanRoom old=lanRoom;lanRoom=null;LanGuest guest=lanGuest;lanGuest=null;if(old!=null)old.close();if(guest!=null)guest.close();if(old!=null||guest!=null)getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}
+ private boolean lanStarting=false;
+ private void stopLan(){dismissLanQr();stopLanAd();lanEpoch++;lanStarting=false;LanRoom old=lanRoom;lanRoom=null;LanGuest guest=lanGuest;lanGuest=null;if(old!=null)old.close();if(guest!=null)guest.close();if(old!=null||guest!=null)getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}
  private void startLanGuest(LanCode code){
   stopLanScan();stopLan();int epoch=lanEpoch;
   LanGuest g=new LanGuest(code,(kind,value)->runOnUiThread(()->{if(lanEpoch==epoch&&localOrigin()){localEvent(kind,value);if(kind.equals("lan-close")||kind.equals("lan-error"))MainActivity.this.stopLan();}}));
@@ -197,23 +232,75 @@ public class MainActivity extends Activity {
   try {android.view.Window.class.getMethod("setFrameRatePowerSavingsBalanced",boolean.class).invoke(getWindow(),false);}catch(ReflectiveOperationException | RuntimeException ignored){}
 g.start();
  }
- private void startLan(){
-  stopLanScan();stopLan();int epoch=lanEpoch;
-  try(java.io.InputStream in=getAssets().open("offline/index.html");java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream()){
-   byte[] buf=new byte[8192];for(int n;(n=in.read(buf))!=-1;)bytes.write(buf,0,n);
-   LanRoom room=new LanRoom(bytes.toByteArray(),(kind,value)->runOnUiThread(()->{if(lanEpoch==epoch&&localOrigin()){if(kind.equals("lan-request")||kind.equals("lan-open")||kind.equals("lan-close")||kind.equals("lan-error"))dismissLanQr();if(kind.equals("lan-open")||kind.equals("lan-close")||kind.equals("lan-error"))stopLanAd();localEvent(kind,value);if(kind.equals("lan-close")||kind.equals("lan-error"))MainActivity.this.stopLan();}}));
-   lanRoom=room;getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);room.start();localEvent("lan-code",room.code());advertiseLan(room);
-  }catch(Exception e){stopLan();localEvent("lan-error","Wi-Fi veya hotspot adresi bulunamadı");}
+ private void publishLanInvite(){
+  LanRoom room=lanRoom;
+  if(room!=null&&room.canInvite()&&localOrigin()){
+   localEvent("lan-url",room.url());localEvent("lan-code",room.code());
+  }
  }
+ private void startLan(){
+  if(lanStarting||lanRoom!=null){publishLanInvite();return;}
+  stopLanScan();stopLan();int epoch=lanEpoch;lanStarting=true;
+  new Thread(()->{
+   LanRoom created=null;
+   try(java.io.InputStream in=getAssets().open("offline/index.html");java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream()){
+    byte[] buf=new byte[8192];for(int n;(n=in.read(buf))!=-1;)bytes.write(buf,0,n);
+    created=new LanRoom(bytes.toByteArray(),(kind,value)->runOnUiThread(()->{
+     if(lanEpoch!=epoch||!localOrigin())return;
+     if(kind.equals("lan-request")||kind.equals("lan-open")||kind.equals("lan-close")||kind.equals("lan-error"))dismissLanQr();
+     if(kind.equals("lan-open")||kind.equals("lan-close")||kind.equals("lan-error"))stopLanAd();
+     localEvent(kind,value);
+     if(kind.equals("lan-close")||kind.equals("lan-error"))stopLan();
+    }));
+    LanRoom room=created;
+    runOnUiThread(()->{
+     if(lanEpoch!=epoch||!localOrigin()){room.close();return;}
+     lanStarting=false;lanRoom=room;
+     try{
+      getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+      room.start();publishLanInvite();advertiseLan(room);
+     }catch(RuntimeException e){stopLan();localEvent("lan-error","Yerel oda başlatılamadı");}
+    });
+   }catch(Exception e){
+    if(created!=null)created.close();
+    runOnUiThread(()->{if(lanEpoch==epoch&&localOrigin()){stopLan();localEvent("lan-error","Wi-Fi/hotspot IPv4 adresi veya boş LAN portu bulunamadı");}});
+   }
+  },"zink-lan-host").start();
+ }
+private boolean nativeTestOpen=false;
 public final class LocalBridge {
-  @JavascriptInterface public void approveLan(){runOnUiThread(()->{if(localOrigin()&&lanRoom!=null)lanRoom.approve();});}
-  @JavascriptInterface public void rejectLan(){runOnUiThread(()->{if(localOrigin()&&lanRoom!=null)lanRoom.reject();});}
+  @JavascriptInterface public boolean announceHeadshot(float volume){if(!nativeMatchAuthorized||!headshotTtsReady)return false;runOnUiThread(()->{if(headshotTts!=null&&nativeMatchAuthorized){Bundle args=new Bundle();args.putFloat(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_VOLUME,Math.max(0f,Math.min(1f,volume)));headshotTts.speak("BOOM! HEADSHOT!",android.speech.tts.TextToSpeech.QUEUE_FLUSH,args,"zink-headshot");}});return true;}
+
+  @JavascriptInterface public int nativeMatchVersion(){return 1;}
+  @JavascriptInterface public int startNativeMatch(int session,boolean vsync,int width,int height){
+   if(!nativeMatchAuthorized)return 0;
+   if(session<=0||failedNativeSession==session)return -1;
+   NativeMatchView v=nativeMatch;
+   if(v!=null&&v.session==session&&requestedNativeSession==session)return v.status();
+   if(requestedNativeSession!=session){requestedNativeSession=session;runOnUiThread(()->createNativeMatch(session,vsync,width,height));}
+   return 0;
+  }
+  @JavascriptInterface public boolean nativeMatchMesh(int session,int slot,int revision,int total,int offset,String encoded){
+   NativeMatchView v=nativeMatch;return nativeMatchAuthorized&&v!=null&&v.session==session&&requestedNativeSession==session&&v.upload(slot,revision,total,offset,encoded);
+  }
+  @JavascriptInterface public boolean nativeMatchFrame(int session,String data){
+   NativeMatchView v=nativeMatch;return nativeMatchAuthorized&&v!=null&&v.session==session&&requestedNativeSession==session&&v.frame(data);
+  }
+  @JavascriptInterface public void nativeMatchResolution(int session,int width,int height){runOnUiThread(()->{NativeMatchView v=nativeMatch;if(nativeMatchAuthorized&&v!=null&&v.session==session&&requestedNativeSession==session)v.resizeSurface(width,height);});}
+  @JavascriptInterface public int nativeMatchDrawCount(int session){NativeMatchView v=nativeMatch;return v!=null&&v.session==session?v.renderer.drawCount:0;}
+  @JavascriptInterface public int nativeMatchSwapInterval(int session){NativeMatchView v=nativeMatch;return v!=null&&v.session==session?v.renderer.swapInterval:-1;}
+  @JavascriptInterface public void stopNativeMatch(int session){if(requestedNativeSession==session){requestedNativeSession=0;runOnUiThread(()->{NativeMatchView v=nativeMatch;if(requestedNativeSession==0&&v!=null&&v.session==session)closeNativeMatch();});}}
+
+  @JavascriptInterface public void openNativeGlesTest(){runOnUiThread(()->{if(!localOrigin()||nativeTestOpen||lanRoom!=null||lanGuest!=null)return;try{nativeTestOpen=true;startActivity(new android.content.Intent(MainActivity.this,NativeBenchmarkActivity.class));}catch(RuntimeException e){nativeTestOpen=false;localEvent("lan-error","Native GLES testi açılamadı");}});}
+
+  @JavascriptInterface public void requestLanInvite(){runOnUiThread(()->{if(localOrigin())publishLanInvite();});}
   @JavascriptInterface public void scanLanRooms(){runOnUiThread(()->{if(localOrigin())scanLan();});}
   @JavascriptInterface public void stopLanScan(){runOnUiThread(()->{if(localOrigin())MainActivity.this.stopLanScan();});}
   @JavascriptInterface public void openLanGuest(String code){runOnUiThread(()->{if(localOrigin())requestDirectJoin(code,appVersion());});}
   @JavascriptInterface public void joinLan(String code,String version){runOnUiThread(()->{if(localOrigin())requestDirectJoin(code,version);});}
   @JavascriptInterface public void hostLanDirect(String version){runOnUiThread(()->{if(localOrigin())requestDirectHost(version);});}
   @JavascriptInterface public void showLanQr(){runOnUiThread(()->{if(localOrigin())MainActivity.this.showLanQr();});}
+  @JavascriptInterface public void shareOnline(String code){runOnUiThread(()->{if(localOrigin()&&validOnlineInvite(code)){android.content.Intent i=new android.content.Intent(android.content.Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(android.content.Intent.EXTRA_TEXT,"https://"+HOST+"/invite?roomInvite="+code+"\nAPK: zinkduel://online?roomInvite="+code);startActivity(android.content.Intent.createChooser(i,"Maç daveti"));}});}
   @JavascriptInterface public void shareLan(){runOnUiThread(()->{if(localOrigin())MainActivity.this.shareLan();});}
 
   @JavascriptInterface public void hostLan(){runOnUiThread(()->{if(localOrigin())requestLanHost();});}
@@ -228,8 +315,32 @@ public final class LocalBridge {
  }
 
  private static final String HOST="zink-duel.28berat28.workers.dev";
+ private static boolean validOnlineInvite(String code){return code!=null&&code.matches("[A-Z0-9]{6,8}")&&!(code.length()==8&&code.startsWith("R"));}
+ private String invitationAction(android.content.Intent intent){
+  if(intent==null||!android.content.Intent.ACTION_VIEW.equals(intent.getAction()))return "";
+  Uri u=intent.getData();if(u==null||!u.isHierarchical())return "";
+  try{
+   String scheme=u.getScheme(),host=u.getHost(),path=u.getPath();
+   if("zinkduel".equals(scheme)&&"lan".equals(host)&&(path==null||path.isEmpty()||"/".equals(path))){
+    LanCode c=LanCode.parse(u.getQueryParameter("code"));if(c.address.isSiteLocalAddress())return "lanJoin="+c.value;
+   }
+   if(("zinkduel".equals(scheme)&&"online".equals(host)&&(path==null||path.isEmpty()||"/".equals(path)))||(trustedUrl(u)&&"/invite".equals(path))){
+    String c=u.getQueryParameter("roomInvite");if(validOnlineInvite(c))return "roomInvite="+c;
+   }
+  }catch(Exception ignored){}
+  return "";
+ }
+ private void loadInvitation(String action){
+  if(web==null||action.isEmpty())return;
+  stopLanScan();stopLan();stopLocal();
+  if(action.startsWith("lanJoin=")){openOfflineAction("&"+action);return;}
+  offlineFallback=false;web.stopLoading();web.loadUrl("https://"+HOST+"/?app=1&"+action);
+ }
+ @Override protected void onNewIntent(android.content.Intent intent){super.onNewIntent(intent);setIntent(intent);loadInvitation(invitationAction(intent));}
+
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
+  headshotTts=new android.speech.tts.TextToSpeech(this,status->{if(status==android.speech.tts.TextToSpeech.SUCCESS&&headshotTts!=null){headshotTtsReady=headshotTts.setLanguage(java.util.Locale.US)>=0;headshotTts.setPitch(.72f);headshotTts.setSpeechRate(.86f);}});
   getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
   try {
    web=new WebView(this);
@@ -238,7 +349,7 @@ public final class LocalBridge {
    web.setOverScrollMode(View.OVER_SCROLL_NEVER);
    web.setHorizontalScrollBarEnabled(false);
    web.setVerticalScrollBarEnabled(false);
-   setContentView(web);
+   gameRoot=new android.widget.FrameLayout(this);web.setBackgroundColor(android.graphics.Color.TRANSPARENT);gameRoot.addView(web,new android.widget.FrameLayout.LayoutParams(-1,-1));setContentView(gameRoot);
    preferGameRefresh();
    WebSettings s=web.getSettings();
    s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
@@ -248,7 +359,8 @@ public final class LocalBridge {
     @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){return "GET".equals(r.getMethod())?offlineAsset(r.getUrl()):null;}
     @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame()&&trustedUrl(r.getUrl())&&!OFFLINE_PATH.equals(r.getUrl().getPath()))openOffline();}
     @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){if(r.isForMainFrame()&&trustedUrl(r.getUrl())&&!OFFLINE_PATH.equals(r.getUrl().getPath())&&e.getStatusCode()>=500)openOffline();}
-    @Override public void onPageFinished(WebView v,String url){if(trustedUrl(Uri.parse(url))&&!OFFLINE_PATH.equals(Uri.parse(url).getPath()))offlineFallback=false;if(trustedUrl(Uri.parse(url)))v.postDelayed(()->{preferGameRefresh();publishRefreshDiagnostics();},1000);}
+    @Override public void onPageStarted(WebView v,String url,android.graphics.Bitmap icon){nativeMatchAuthorized=false;closeNativeMatch();}
+    @Override public void onPageFinished(WebView v,String url){nativeMatchAuthorized=trustedUrl(Uri.parse(url));if(trustedUrl(Uri.parse(url))&&!OFFLINE_PATH.equals(Uri.parse(url).getPath()))offlineFallback=false;if(trustedUrl(Uri.parse(url)))v.postDelayed(()->{preferGameRefresh();publishRefreshDiagnostics();},1000);}
 
     @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){Uri u=r.getUrl();return !trustedUrl(u);}
     @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){showError("WebView grafik işlemi kapandı. Uygulamayı yeniden açın.");return true;}
@@ -259,12 +371,13 @@ public final class LocalBridge {
    web.setWebChromeClient(new WebChromeClient());
    web.addJavascriptInterface(new LocalBridge(),"ZinkLocal");
    // Try the live game first; actual navigation failures trigger the offline fallback.
-   web.loadUrl("https://"+HOST+"/?app=1");
+   String invite=invitationAction(getIntent());if(invite.isEmpty())web.loadUrl("https://"+HOST+"/?app=1");else loadInvitation(invite);
    web.post(()->applyImmersive());
   } catch(RuntimeException | LinkageError e){android.util.Log.e("ZinkDuel","Startup failure",e);showError("Açılış hatası: "+e.getClass().getSimpleName()+"\n"+String.valueOf(e.getMessage()));}
  }
- private void showError(String message){stopLanScan();stopLan();stopLocal();WebView old=web;web=null;TextView t=new TextView(this);t.setText(message);t.setTextSize(18);t.setPadding(32,32,32,32);setContentView(t);if(old!=null)try{old.destroy();}catch(RuntimeException ignored){}}
+ private void showError(String message){nativeMatchAuthorized=false;closeNativeMatch();stopLanScan();stopLan();stopLocal();WebView old=web;web=null;TextView t=new TextView(this);t.setText(message);t.setTextSize(18);t.setPadding(32,32,32,32);setContentView(t);if(old!=null)try{old.destroy();}catch(RuntimeException ignored){}}
  private void preferGameRefresh(){
+   GameRefreshPolicy.apply(this);
    if(android.os.Build.VERSION.SDK_INT>=33){try{android.app.GameManager gm=getSystemService(android.app.GameManager.class);if(gm!=null)gm.setGameState(new android.app.GameState(false,android.app.GameState.MODE_GAMEPLAY_UNINTERRUPTIBLE));}catch(RuntimeException | LinkageError ignored){}}
 
    // Request the highest supported display cadence, without a game-side FPS cap.
@@ -297,7 +410,7 @@ public final class LocalBridge {
   if(web==null){super.onBackPressed();return;}
   web.evaluateJavascript("typeof window.duelNativeBack==='function' && window.duelNativeBack()",result->{if(!"true".equals(result))super.onBackPressed();});
  }
- @Override protected void onPause(){stopLanScan();stopLocal();signal("duel-native-input-cancel");if(web!=null)web.onPause();super.onPause();}
- @Override protected void onResume(){super.onResume();if(web!=null){web.onResume();preferGameRefresh();web.postDelayed(()->{if(web!=null&&hasWindowFocus())preferGameRefresh();},500);signal("duel-native-resume");}}
- @Override protected void onDestroy(){stopLanScan();stopLan();stopLocal();if(web!=null){web.destroy();web=null;}super.onDestroy();}
+ @Override protected void onPause(){closeNativeMatch();stopLanScan();stopLocal();signal("duel-native-input-cancel");if(web!=null)web.onPause();super.onPause();}
+ @Override protected void onResume(){super.onResume();nativeTestOpen=false;if(web!=null){web.onResume();preferGameRefresh();web.postDelayed(()->{if(web!=null&&hasWindowFocus())preferGameRefresh();},500);signal("duel-native-resume");}}
+ @Override protected void onDestroy(){if(headshotTts!=null){headshotTts.stop();headshotTts.shutdown();headshotTts=null;}headshotTtsReady=false;nativeMatchAuthorized=false;closeNativeMatch();stopLanScan();stopLan();stopLocal();if(web!=null){web.destroy();web=null;}super.onDestroy();}
 }

@@ -26,18 +26,14 @@ public final class LanRoomSmoke {
    check(raw(room.origin(),path,"http://wrong.example").contains("404"),"wrong origin rejected");
    check(raw(room.origin(),"/socket/invalid",room.origin()).contains("404"),"wrong token rejected");
    check(raw(room.origin(),"/native/"+room.code().substring(0,8)+(room.code().endsWith("A")?"B":"A"),room.origin()).contains("404"),"wrong native room code rejected");
-   room.approve(); // A premature approval must not authorize a future guest.
    CompletableFuture<WebSocket> pending=client.newWebSocketBuilder().header("Origin",room.origin()).buildAsync(URI.create(room.origin().replace("http:","ws:")+path),new WebSocket.Listener(){
     public void onOpen(WebSocket socket){socket.request(1);}
     public CompletionStage<?> onText(WebSocket socket,CharSequence data,boolean last){received.add(data.toString());socket.request(1);return CompletableFuture.completedFuture(null);}
    });
    check(events.poll(2,TimeUnit.SECONDS).startsWith("lan-url:"),"room event");
-   check(events.poll(2,TimeUnit.SECONDS).startsWith("lan-request:"),"explicit approval request");
-   check(!room.canInvite(),"invite hidden after guest request");
-   check(!room.send("premature"),"cannot send before approval");
-   try{pending.get(300,TimeUnit.MILLISECONDS);throw new AssertionError("premature approval accepted");}catch(TimeoutException expected){System.out.println("PASS approval required after request");}
-   room.approve();WebSocket ws=pending.get(5,TimeUnit.SECONDS);
-   check(events.poll(2,TimeUnit.SECONDS).startsWith("lan-open:"),"approved websocket opened");
+   WebSocket ws=pending.get(5,TimeUnit.SECONDS);
+   check(events.poll(2,TimeUnit.SECONDS).startsWith("lan-open:"),"valid invite connects without approval");
+   check(!room.canInvite(),"invite hidden after guest connection");
    ws.sendText("guest-input",true).get(2,TimeUnit.SECONDS);
    check("lan-message:guest-input".equals(events.poll(2,TimeUnit.SECONDS)),"guest to host payload");
    check(!room.send("ğ".repeat(150000)),"oversize UTF-8 frame rejected");
@@ -46,11 +42,6 @@ public final class LanRoomSmoke {
    check(raw(room.origin(),path,room.origin()).contains("409"),"second peer rejected");
    ws.sendClose(1000,"done").get(2,TimeUnit.SECONDS);
    check("lan-close:".equals(events.poll(3,TimeUnit.SECONDS)),"disconnect event");
-  }
-  AtomicReference<LanRoom> denied=new AtomicReference<>();
-  try(LanRoom room=new LanRoom(new byte[0],(kind,value)->{if(kind.equals("lan-request"))denied.get().reject();},InetAddress.getByName("127.0.0.1"))){
-   denied.set(room);room.start();String path="/socket/"+room.serviceToken();
-   String result=raw(room.origin(),path,room.origin());check(result==null||!result.contains("101"),"unapproved peer cannot connect");
   }
  }
 }
