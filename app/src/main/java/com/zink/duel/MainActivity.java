@@ -227,6 +227,7 @@ public final class LocalBridge {
  private static final String HOST="zink-duel.28berat28.workers.dev";
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
+  getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
   try {
    web=new WebView(this);
    // Keep normal hardware-accelerated WebView compositing; avoid a forced offscreen layer.
@@ -244,7 +245,7 @@ public final class LocalBridge {
     @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){return "GET".equals(r.getMethod())?offlineAsset(r.getUrl()):null;}
     @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame()&&trustedUrl(r.getUrl())&&!OFFLINE_PATH.equals(r.getUrl().getPath()))openOffline();}
     @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){if(r.isForMainFrame()&&trustedUrl(r.getUrl())&&!OFFLINE_PATH.equals(r.getUrl().getPath())&&e.getStatusCode()>=500)openOffline();}
-    @Override public void onPageFinished(WebView v,String url){if(trustedUrl(Uri.parse(url))&&!OFFLINE_PATH.equals(Uri.parse(url).getPath()))offlineFallback=false;if(trustedUrl(Uri.parse(url)))v.postDelayed(()->publishRefreshDiagnostics(),1000);}
+    @Override public void onPageFinished(WebView v,String url){if(trustedUrl(Uri.parse(url))&&!OFFLINE_PATH.equals(Uri.parse(url).getPath()))offlineFallback=false;if(trustedUrl(Uri.parse(url)))v.postDelayed(()->{preferGameRefresh();publishRefreshDiagnostics();},1000);}
 
     @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){Uri u=r.getUrl();return !trustedUrl(u);}
     @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){showError("WebView grafik işlemi kapandı. Uygulamayı yeniden açın.");return true;}
