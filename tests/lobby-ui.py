@@ -1,5 +1,5 @@
 """Browser acceptance: both embedded web HTML and packaged APK HTML."""
-import json, re, pathlib, threading, tempfile
+import json, re, pathlib, threading, tempfile, shutil
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from functools import partial
 from playwright.sync_api import sync_playwright, expect
@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as tmp:
     http = ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory=tmp))
     threading.Thread(target=http.serve_forever, daemon=True).start()
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(args=['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader'])
+        browser = pw.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'), args=['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader'])
         for name in ('web','apk'):
             for width,height in [(640,360),(844,390),(1280,720),(1920,1080)]:
                 page = browser.new_page(viewport={'width':width,'height':height})
