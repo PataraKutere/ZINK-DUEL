@@ -40,9 +40,7 @@ async function waitFor(test,name,limit=8000){let until=Date.now()+limit;while(!t
 (async()=>{
  try{
   await waitFor(()=>events.includes('page-verified'),'offline page served with CSP');
-  command('connect');await waitFor(()=>events.includes('lan-request'),'approval requested');
-  await sleep(150);assert(!H.n.connected&&!G.n.connected);command('approve');
-  await waitFor(()=>H.n.connected&&G.n.connected,'approved real WebSocket connection');
+  command('connect');await waitFor(()=>H.n.connected&&G.n.connected,'automatic real WebSocket connection');assert(!events.includes('lan-request'));
   H.ctx.nearbyAction({type:'config',map:2,best:3,gun:3});
   await waitFor(()=>G.n.lobby.map===2&&G.n.lobby.best===3,'host configuration delivered');
   G.ctx.nearbyAction({type:'config',map:5,best:5,gun:5,skin:'gold'});
@@ -63,7 +61,8 @@ async function waitFor(test,name,limit=8000){let until=Date.now()+limit;while(!t
   await waitFor(()=>G.states.at(-1).series.index===2,'next BO3 game synchronized',9000);
   H.n.state.phase='over';H.n.state.winner=0;await waitFor(()=>G.states.at(-1).series.done,'BO3 result');
   command('guest-close');await waitFor(()=>events.includes('lan-close')&&H.messages.some(m=>m.type==='closed'),'disconnect delivered');
-  assert.equal(errors.length,0);console.log('PASS native Java guest + host WebSocket, approval, two-client game, movement, pause, ping, BO3 and disconnect');
+  assert.equal(errors.length,0);console.log('PASS native Java guest + host WebSocket, automatic join, two-client game, movement, pause, ping, BO3 and disconnect');
  }catch(e){console.error(e.stack||e);process.exitCode=1}
  finally{for(const t of timers){clearInterval(t);clearTimeout(t)}if(!ended){command('stop');child.stdin.end();setTimeout(()=>{if(!ended)child.kill()},500).unref()}}
 })();
+

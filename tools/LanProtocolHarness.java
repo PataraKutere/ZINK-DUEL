@@ -31,8 +31,7 @@ public final class LanProtocolHarness {
      LanCode decoded=LanCode.parse(formatted.toLowerCase(Locale.ROOT));
      if(!decoded.address.isLoopbackAddress()||decoded.port!=room.port()||!decoded.value.equals(c))throw new AssertionError("short code round trip");
      LanGuest g=new LanGuest(decoded,(kind,value)->emit(kind.replace("lan-","guest-"),value));guest.set(g);g.start();
-    }else if(m[0].equals("approve"))room.approve();
-    else if(m[0].equals("host-send")){if(!room.send(decode(m[1])))emit("transport-error","host send rejected");}
+    }else if(m[0].equals("host-send")){if(!room.send(decode(m[1])))emit("transport-error","host send rejected");}
     else if(m[0].equals("guest-send")){LanGuest g=guest.get();if(g==null||!g.send(decode(m[1])))emit("transport-error","guest not connected");}
     else if(m[0].equals("guest-close")){LanGuest g=guest.get();if(g!=null)g.close();}
     else if(m[0].equals("stop"))break;
@@ -40,3 +39,4 @@ public final class LanProtocolHarness {
   }
  }
 }
+

@@ -18,14 +18,37 @@ for(const [name,html] of [['apk',apk],['web',web]]){
  const emit=(kind,value='')=>listeners.forEach(fn=>fn({detail:{kind,value}}));
  const runTimer=ms=>{for(const [id,x] of [...timers])if(x.t===ms&&timers.has(id)){timers.delete(id);x.f()}};
  c.nearbyLanHost();c.nearbyLanHost();assert.equal(hostCalls,1);assert.equal(node('nearbyPanel').hidden,false);
- runTimer(750);assert.equal(polls,1);emit('lan-url','http://192.168.1.2:37821/join/token');emit('lan-code','bad');assert.equal(c.nearbySession.code,undefined);emit('lan-code','ABCDEFGHJ');assert.equal(node('nearbyRoomCode').textContent,'ABC-DEF-GHJ');runTimer(12000);assert(c.nearbySession);emit('lan-request','peer');assert.equal(node('nearbyAdmission').hidden,false);c.nearbyLanAdmission(true);assert.equal(approved,1);emit('lan-open');emit('lan-open');assert.equal(opened,1);runTimer(8000);assert(c.nearbySession.connected);
+ runTimer(750);assert.equal(polls,1);emit('lan-url','http://192.168.1.2:37821/join/token');emit('lan-code','bad');assert.equal(c.nearbySession.code,undefined);emit('lan-code','ABCDEFGHJ');assert.equal(node('nearbyRoomCode').textContent,'ABC-DEF-GHJ');runTimer(12000);assert(c.nearbySession);emit('lan-open');emit('lan-open');assert.equal(opened,1);assert(c.nearbySession.connected);
  c.nearbyResetPanel('reset');c.nearbyLanHost();runTimer(12000);assert.equal(c.nearbySession,null);assert.equal(node('nearbyLanHost').disabled,false);assert.equal(node('nearbyPanel').hidden,false);assert.match(node('status').textContent,/ODA KODU ALINAMADI/);
- c.nearbyLanHost();emit('lan-code','ABCDEFGHJ');emit('lan-request','peer');c.nearbyLanAdmission(false);assert.equal(rejected,1);emit('lan-error','reddedildi');assert.equal(c.nearbySession,null);
+ c.nearbyLanHost();emit('lan-error','oda dolu');assert.equal(c.nearbySession,null);
  c.nearbyNativeJoin('ABC-DEF-GHJ');assert.equal(joinCalls,1);runTimer(40000);assert.equal(c.nearbySession,null);assert.match(node('status').textContent,/ZAMAN AŞIMI/);
- c.nearbyLanHost();emit('lan-code','ABCDEFGHJ');emit('lan-request','peer');runTimer(27000);assert.equal(c.nearbySession,null);assert.match(node('status').textContent,/ONAY SÜRESİ DOLDU/);
- console.log('PASS '+name+': matching version, duplicate start, callback retry, code validation, approval, rejection, host/guest/admission timeout, stable panel');
+ console.log('PASS '+name+': matching version, duplicate start, callback retry, code validation, automatic join, host/guest timeout, stable panel');
 }
 assert.match(native,/if\(nativeOfflinePage\(\)\|\|versionMatches\(version\)\)\{startLan\(\);return;\}/);
 assert.match(native,/if\(!nativeOfflinePage\(\)&&!versionMatches\(version\)\)/);
 assert.match(native,/public void requestLanInvite\(\)/);
 console.log('PASS native offline fallback is terminal, not a reload loop');
+assert(!native.includes('public void approveLan()'));
+assert(native.includes('protected void onNewIntent'));
+assert(native.includes('LanCode.parse(u.getQueryParameter'));
+for(const [name,html] of [['apk',apk],['web',web]]){
+ const script=html.match(/<script>([\s\S]*?)<\/script>/)[1],section=script.slice(script.indexOf('function validPrivateInvite'),script.indexOf('function nearbyInvite()'));
+ const c={URLSearchParams,location:{search:'?roomInvite=EABC23',pathname:'/invite'},history:{replaceState(){c.cleaned=true}},screen:'menu',accountGate:null,innerWidth:800,innerHeight:400,document:{hidden:false,querySelector:()=>({click(){c.modeSelected=true}})},window:{},gpu:{},nativeOfflinePage:()=>false,nearbyLanGuest:()=>false,nearbyNativeAvailable:()=>true,nearbySession:null,closeRoom(){},connect(a,b,invite){assert.equal(invite,true);c.joined=(c.joined||0)+1},$:()=>c.input,setInterval(fn){c.tick=fn;return 1},clearInterval(){c.stopped=true},input:{value:''}};
+ vm.createContext(c);vm.runInContext(section,c);
+ assert.equal(c.privateInviteUrl('EABC23'),'https://zink-duel.28berat28.workers.dev/invite?roomInvite=EABC23');
+ assert.equal(c.privateInviteUrl('RABC2345'),'');assert.equal(c.privateInviteUrl('https://evil'),'');
+ assert.equal(c.readQuickInvite('?lanJoin=ABCDEFGHJ',false).kind,'nativeLan');
+ assert.equal(c.readQuickInvite('?nearby=ABCDEFGHJK',false).kind,'nearby');
+ assert.equal(c.readQuickInvite('',true).kind,'browserLan');
+ assert.equal(c.readQuickInvite('?roomInvite=../../',false),null);
+ c.launchQuickInvite();c.innerWidth=400;c.innerHeight=800;c.tick();assert(!c.joined);c.innerWidth=800;c.innerHeight=400;c.accountGate={};c.tick();assert(!c.joined);c.accountGate=null;c.tick();assert.equal(c.joined,1);assert(c.modeSelected&&c.cleaned&&c.stopped);assert.equal(c.input.value,'EABC23');
+ console.log('PASS '+name+': trusted link parsing, malformed/ranked rejection, rotate/account wait and automatic online entry');
+}
+(async()=>{
+ const {DuelRoom}=await import('../worker/worker.mjs');
+ const empty=new DuelRoom({},{});
+ const req=new Request('https://zink-duel.28berat28.workers.dev/room/EABC23?invite=1',{headers:{Upgrade:'websocket'}});
+ assert.equal((await empty.fetch(req)).status,404);
+ empty.slots=[{ws:{}},{ws:{}}];assert.equal((await empty.fetch(req)).status,409);
+ console.log('PASS expired and full private invitations cannot create or enter a new room');
+})().catch(e=>{console.error(e);process.exitCode=1});

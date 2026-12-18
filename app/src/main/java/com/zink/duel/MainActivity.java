@@ -155,7 +155,7 @@ public class MainActivity extends Activity {
  }
  private void shareLan(){
   LanRoom room=lanRoom;if(room==null)return;
-  android.content.Intent i=new android.content.Intent(android.content.Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(android.content.Intent.EXTRA_TEXT,room.url());startActivity(android.content.Intent.createChooser(i,"Yerel oda adresi"));
+  android.content.Intent i=new android.content.Intent(android.content.Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(android.content.Intent.EXTRA_TEXT,room.url()+"\nAPK: zinkduel://lan?code="+room.code());startActivity(android.content.Intent.createChooser(i,"Yerel oda adresi"));
  }
 
  private android.app.AlertDialog lanQrDialog;
@@ -179,7 +179,7 @@ public class MainActivity extends Activity {
    android.widget.LinearLayout content=new android.widget.LinearLayout(this);
    content.setOrientation(android.widget.LinearLayout.HORIZONTAL);content.setGravity(android.view.Gravity.CENTER_VERTICAL);content.setPadding(padding,padding,padding,padding);
    content.addView(image,new android.widget.LinearLayout.LayoutParams(side,side));
-   android.widget.TextView label=new android.widget.TextView(this);label.setPadding(padding,0,0,0);label.setText("Aynı Wi-Fi / hotspot ağına bağlan.\n\nArkadaşın iPhone kamerası veya Android QR okuyucusu ile kodu taratsın. Açılan sayfadan yerel odaya katılsın.\n\nBağlantı isteği gelince burada onayla.\n\n"+room.url());
+   android.widget.TextView label=new android.widget.TextView(this);label.setPadding(padding,0,0,0);label.setText("Aynı Wi-Fi / hotspot ağına bağlan.\n\nArkadaşın iPhone kamerası veya Android QR okuyucusu ile kodu taratsın. Açılan sayfadan yerel odaya katılsın.\n\nGeçerli daveti açan ilk oyuncu otomatik katılır.\n\n"+room.url());
    label.setTextSize(14);content.addView(label,new android.widget.LinearLayout.LayoutParams(0,-2,1f));
    android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("İNTERNETSİZ ODA DAVETİ").setView(content).setPositiveButton("KAPAT",null).create();
    dialog.setOnDismissListener(v->{if(lanQrDialog==dialog)lanQrDialog=null;});lanQrDialog=dialog;dialog.show();
@@ -235,14 +235,13 @@ g.start();
  }
 public final class LocalBridge {
   @JavascriptInterface public void requestLanInvite(){runOnUiThread(()->{if(localOrigin())publishLanInvite();});}
-  @JavascriptInterface public void approveLan(){runOnUiThread(()->{if(localOrigin()&&lanRoom!=null)lanRoom.approve();});}
-  @JavascriptInterface public void rejectLan(){runOnUiThread(()->{if(localOrigin()&&lanRoom!=null)lanRoom.reject();});}
   @JavascriptInterface public void scanLanRooms(){runOnUiThread(()->{if(localOrigin())scanLan();});}
   @JavascriptInterface public void stopLanScan(){runOnUiThread(()->{if(localOrigin())MainActivity.this.stopLanScan();});}
   @JavascriptInterface public void openLanGuest(String code){runOnUiThread(()->{if(localOrigin())requestDirectJoin(code,appVersion());});}
   @JavascriptInterface public void joinLan(String code,String version){runOnUiThread(()->{if(localOrigin())requestDirectJoin(code,version);});}
   @JavascriptInterface public void hostLanDirect(String version){runOnUiThread(()->{if(localOrigin())requestDirectHost(version);});}
   @JavascriptInterface public void showLanQr(){runOnUiThread(()->{if(localOrigin())MainActivity.this.showLanQr();});}
+  @JavascriptInterface public void shareOnline(String code){runOnUiThread(()->{if(localOrigin()&&validOnlineInvite(code)){android.content.Intent i=new android.content.Intent(android.content.Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(android.content.Intent.EXTRA_TEXT,"https://"+HOST+"/invite?roomInvite="+code+"\nAPK: zinkduel://online?roomInvite="+code);startActivity(android.content.Intent.createChooser(i,"Maç daveti"));}});}
   @JavascriptInterface public void shareLan(){runOnUiThread(()->{if(localOrigin())MainActivity.this.shareLan();});}
 
   @JavascriptInterface public void hostLan(){runOnUiThread(()->{if(localOrigin())requestLanHost();});}
@@ -257,6 +256,29 @@ public final class LocalBridge {
  }
 
  private static final String HOST="zink-duel.28berat28.workers.dev";
+ private static boolean validOnlineInvite(String code){return code!=null&&code.matches("[A-Z0-9]{6,8}")&&!(code.length()==8&&code.startsWith("R"));}
+ private String invitationAction(android.content.Intent intent){
+  if(intent==null||!android.content.Intent.ACTION_VIEW.equals(intent.getAction()))return "";
+  Uri u=intent.getData();if(u==null||!u.isHierarchical())return "";
+  try{
+   String scheme=u.getScheme(),host=u.getHost(),path=u.getPath();
+   if("zinkduel".equals(scheme)&&"lan".equals(host)&&(path==null||path.isEmpty()||"/".equals(path))){
+    LanCode c=LanCode.parse(u.getQueryParameter("code"));if(c.address.isSiteLocalAddress())return "lanJoin="+c.value;
+   }
+   if(("zinkduel".equals(scheme)&&"online".equals(host)&&(path==null||path.isEmpty()||"/".equals(path)))||(trustedUrl(u)&&"/invite".equals(path))){
+    String c=u.getQueryParameter("roomInvite");if(validOnlineInvite(c))return "roomInvite="+c;
+   }
+  }catch(Exception ignored){}
+  return "";
+ }
+ private void loadInvitation(String action){
+  if(web==null||action.isEmpty())return;
+  stopLanScan();stopLan();stopLocal();
+  if(action.startsWith("lanJoin=")){openOfflineAction("&"+action);return;}
+  offlineFallback=false;web.stopLoading();web.loadUrl("https://"+HOST+"/?app=1&"+action);
+ }
+ @Override protected void onNewIntent(android.content.Intent intent){super.onNewIntent(intent);setIntent(intent);loadInvitation(invitationAction(intent));}
+
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -288,7 +310,7 @@ public final class LocalBridge {
    web.setWebChromeClient(new WebChromeClient());
    web.addJavascriptInterface(new LocalBridge(),"ZinkLocal");
    // Try the live game first; actual navigation failures trigger the offline fallback.
-   web.loadUrl("https://"+HOST+"/?app=1");
+   String invite=invitationAction(getIntent());if(invite.isEmpty())web.loadUrl("https://"+HOST+"/?app=1");else loadInvitation(invite);
    web.post(()->applyImmersive());
   } catch(RuntimeException | LinkageError e){android.util.Log.e("ZinkDuel","Startup failure",e);showError("Açılış hatası: "+e.getClass().getSimpleName()+"\n"+String.valueOf(e.getMessage()));}
  }

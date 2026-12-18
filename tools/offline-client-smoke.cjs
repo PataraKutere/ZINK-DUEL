@@ -23,7 +23,7 @@ const ui={window:{ZinkLocal:{stopLanScan(){stops++},stopLan(){stops++},stop(){st
 for(let id of ['nearbyPanel','nearbyAdmission','nearbyHostInvite','nearbyCancelJoin','nearbyRoomCode'])nodes.set(id,{hidden:false,remove(){removed=true;nodes.delete(id)}});
 ui.nearbySession={dc:{close(){assert.equal(ui.nearbySession,null);stops++}}};vm.createContext(ui);vm.runInContext(script.slice(uiStart,uiEnd),ui);
 assert.equal(ui.window.duelNativeBack(),true);assert(removed);assert.equal(ui.nearbySession,null);assert.equal(stops,4);assert.equal(ui.window.duelNativeBack(),false);
-assert(!native.includes('Intent.ACTION_VIEW'),'LAN join must not launch a browser');
+assert(!/new android.content.Intent\(android.content.Intent.ACTION_VIEW/.test(native),'LAN join must not launch a browser');
 assert(native.includes('public void joinLan(String code,String version)'));
 const version=fs.readFileSync("app/build.gradle","utf8").match(/versionName "([^"]+)"/)[1];
 assert(script.includes("window.ZinkLocal.joinLan(code,'"+version+"')"));
