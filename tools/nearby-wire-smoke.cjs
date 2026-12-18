@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'), fs=require('node:fs'), vm=require('n
 const htmlPath='app/src/main/assets/offline/index.html';
 const script=fs.readFileSync(htmlPath,'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
 const core=script.slice(0,script.indexOf('const $=id=>document'));
-const nearby=script.slice(script.indexOf('function nearbyRules'),script.indexOf('async function nearbyInspectLink'));
+const nearby=script.slice(script.indexOf('function nearbySkinFor'),script.indexOf('async function nearbyInspectLink'));
 const channel=script.slice(script.indexOf('function nearbyChannel'),script.indexOf('async function nearbyGather'));
 const program=new vm.Script(core+'\nvar nearbySession=null;\n'+nearby+'\n'+channel);
 const child=spawn('java',['-cp',process.argv[2]||'/tmp/zink-lan-test','com.zink.duel.LanProtocolHarness',htmlPath],{stdio:['pipe','pipe','inherit']});

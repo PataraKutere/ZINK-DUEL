@@ -25,5 +25,15 @@ ui.nearbySession={dc:{close(){assert.equal(ui.nearbySession,null);stops++}}};vm.
 assert.equal(ui.window.duelNativeBack(),true);assert(removed);assert.equal(ui.nearbySession,null);assert.equal(stops,4);assert.equal(ui.window.duelNativeBack(),false);
 assert(!native.includes('Intent.ACTION_VIEW'),'LAN join must not launch a browser');
 assert(native.includes('public void joinLan(String code,String version)'));
-assert(script.includes("window.ZinkLocal.joinLan(code,'0.474.0')"));
+assert(script.includes("window.ZinkLocal.joinLan(code,'0.475.0')"));
 console.log('PASS native close/back removes panel and cancels transport; APK join stays in app');
+const perf={};vm.createContext(perf);
+for(const [a,b] of [['function pacedFrame','function frameTimingSummary'],['function mobileTuning','function tuneOverlay'],['function directOverlay','function render(p,q'],['function sustainedFramePressure','function resizeGPU']])vm.runInContext(script.slice(script.indexOf(a),script.indexOf(b,script.indexOf(a))),perf);
+for(const hz of [30,60,90,120,144,165,240]){
+ let tick={last:0,period:16.67,skip:false};for(let i=1;i<=hz*4;i++){tick=perf.pacedFrame(i*1000/hz,tick,false);assert(tick.draw)}
+}
+assert(script.includes("pacedFrame(now,frameClock,navigator.maxTouchPoints===0&&"));
+assert(perf.directOverlay('performance',.65,true,false));assert(!perf.directOverlay('quality',1,true,false));assert(!perf.directOverlay('auto',1,true,false));assert(!perf.directOverlay('auto',.55,true,true));
+let scale=1,pressure={low:0};for(let j=0;j<5;j++)scale=perf.graphicsStep(scale,perf.sustainedFramePressure(pressure,30),0).scale;
+assert.equal(scale,.55);assert.equal(perf.mobileTuning('auto',scale,true).budget,760000);
+console.log('PASS mobile frame scheduling, 30–240 Hz, adaptive overlay and full quality fallback');
