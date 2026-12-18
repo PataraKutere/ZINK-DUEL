@@ -1388,9 +1388,10 @@ function nativeMatchEncode(bytes){let s='';for(let i=0;i<bytes.length;i+=16384)s
 function nativeMatchUpload(st,slot,data){
  if(!data||!data.byteLength)return 0;
  const prior=st.cache[slot];if(prior?.data===data)return prior.rev;
+ if(slot===3&&prior?.data?.length===data.length){let same=true;for(let j=0;j<data.length;j++){if(prior.data[j]!==data[j]){same=false;break}}if(same)return prior.rev;}
  const bytes=new Uint8Array(data.buffer,data.byteOffset,data.byteLength),rev=++st.rev;
  for(let offset=0;offset<bytes.length;offset+=196608){const part=bytes.subarray(offset,Math.min(bytes.length,offset+196608));if(!window.ZinkLocal.nativeMatchMesh(st.session,slot,rev,bytes.length,offset,nativeMatchEncode(part)))throw Error('Native mesh '+slot)}
- st.cache[slot]={data:slot===3?null:data,rev};return rev;
+ st.cache[slot]={data:slot===3?data.slice():data,rev};return rev;
 }
 function nativeMatchArena(map,detail){const st=nativeMatchState,key=map+':'+detail;if(st.worldKey!==key){st.worldKey=key;st.world=cachedArena(map,detail?'full':'performance')}return st.world}
 function nativeMatchPrepare(p,q,t,overrideCam,replayTeam){
