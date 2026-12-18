@@ -1,6 +1,6 @@
 plugins { id 'com.android.application' }
 android { namespace 'com.zink.duel'; compileSdk 35
- defaultConfig { applicationId 'com.zink.duel'; minSdk 26; targetSdk 35; versionCode 484; versionName '0.484.0' }
+ defaultConfig { applicationId 'com.zink.duel'; minSdk 26; targetSdk 35; versionCode 485; versionName "0.485.0" }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
  buildTypes { debug { debuggable true }; release { minifyEnabled false } }
 }
