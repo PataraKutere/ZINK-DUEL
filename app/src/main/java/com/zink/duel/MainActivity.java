@@ -192,7 +192,10 @@ public class MainActivity extends Activity {
  private void startLanGuest(LanCode code){
   stopLanScan();stopLan();int epoch=lanEpoch;
   LanGuest g=new LanGuest(code,(kind,value)->runOnUiThread(()->{if(lanEpoch==epoch&&localOrigin()){localEvent(kind,value);if(kind.equals("lan-close")||kind.equals("lan-error"))MainActivity.this.stopLan();}}));
-  lanGuest=g;getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);g.start();
+  lanGuest=g;getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+  // Opt out of adaptive frame-rate power balancing where the platform exposes it.
+  try {android.view.Window.class.getMethod("setFrameRatePowerSavingsBalanced",boolean.class).invoke(getWindow(),false);}catch(ReflectiveOperationException | RuntimeException ignored){}
+g.start();
  }
  private void startLan(){
   stopLanScan();stopLan();int epoch=lanEpoch;
