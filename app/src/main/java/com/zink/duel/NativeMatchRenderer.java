@@ -16,7 +16,7 @@ import javax.microedition.khronos.opengles.GL10;
 final class NativeMatchRenderer implements GLSurfaceView.Renderer {
     private final Context context;
     private final AtomicReference<NativeMatchPackets.Frame> latest=new AtomicReference<>();
-    private final int[] buffers=new int[5],attrs=new int[4],counts=new int[5];
+    private final int[] buffers=new int[5],vaos=new int[5],attrs=new int[4],counts=new int[5];
     private final NativeMatchPackets.Mesh[] uploaded=new NativeMatchPackets.Mesh[6];
     private int program,texture,width,height,requestedInterval=-1;
     private int uEye,uRight,uForward,uUp,uFocal,uScene,uModel,uOffset,uTime,uSun,uTint,uFog,uAmbient,uLight;
@@ -46,7 +46,7 @@ final class NativeMatchRenderer implements GLSurfaceView.Renderer {
             int[] ok=new int[1];GLES30.glGetProgramiv(program,GLES30.GL_LINK_STATUS,ok,0);if(ok[0]==0)throw new IllegalStateException(GLES30.glGetProgramInfoLog(program));
             String[] names={"aPos","aNormal","aColor","aMat"};for(int i=0;i<4;i++){attrs[i]=GLES30.glGetAttribLocation(program,names[i]);if(attrs[i]<0)throw new IllegalStateException(names[i]);}
             uEye=uniform("uEye");uRight=uniform("uRight");uForward=uniform("uForward");uUp=uniform("uUp");uFocal=uniform("uFocal");uScene=uniform("uScene");uModel=uniform("uModel");uOffset=uniform("uOffset");uTime=uniform("uTime");uSun=uniform("uSun");uTint=uniform("uTint");uFog=uniform("uFog");uAmbient=uniform("uAmbient");uLight=uniform("uLight");
-            GLES30.glGenBuffers(5,buffers,0);int[] names2=new int[1];GLES30.glGenTextures(1,names2,0);texture=names2[0];
+            GLES30.glGenBuffers(5,buffers,0);GLES30.glGenVertexArrays(5,vaos,0);for(int slot=0;slot<5;slot++){GLES30.glBindVertexArray(vaos[slot]);GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,buffers[slot]);for(int i=0;i<4;i++){GLES30.glEnableVertexAttribArray(attrs[i]);GLES30.glVertexAttribPointer(attrs[i],i==3?1:3,GLES30.GL_FLOAT,false,40,i*12);}}GLES30.glBindVertexArray(0);int[] names2=new int[1];GLES30.glGenTextures(1,names2,0);texture=names2[0];
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,texture);GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D,GLES30.GL_TEXTURE_MIN_FILTER,GLES30.GL_LINEAR);GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D,GLES30.GL_TEXTURE_MAG_FILTER,GLES30.GL_LINEAR);GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D,GLES30.GL_TEXTURE_WRAP_S,GLES30.GL_CLAMP_TO_EDGE);GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D,GLES30.GL_TEXTURE_WRAP_T,GLES30.GL_CLAMP_TO_EDGE);
             GLES30.glEnable(GLES30.GL_DEPTH_TEST);GLES30.glDepthFunc(GLES30.GL_LEQUAL);GLES30.glDisable(GLES30.GL_CULL_FACE);GLES30.glClearColor(.65f,.73f,.78f,1f);
             check();ready=true;
@@ -59,9 +59,8 @@ final class NativeMatchRenderer implements GLSurfaceView.Renderer {
     private void model(float[] m){GLES30.glUniformMatrix3fv(uModel,1,false,m==null?IDENTITY:m,0);GLES30.glUniform3fv(uOffset,1,m==null?ZERO:m,m==null?0:9);}
     private void draw(NativeMatchPackets.Frame f,int slot){
         NativeMatchPackets.Mesh mesh=f.meshes[slot];if(mesh==null)return;
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,buffers[slot]);
-        if(uploaded[slot]!=mesh){GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,mesh.size,mesh.data.duplicate(),slot==0?GLES30.GL_STATIC_DRAW:GLES30.GL_DYNAMIC_DRAW);uploaded[slot]=mesh;counts[slot]=mesh.size/40;}
-        for(int i=0;i<4;i++){GLES30.glEnableVertexAttribArray(attrs[i]);GLES30.glVertexAttribPointer(attrs[i],i==3?1:3,GLES30.GL_FLOAT,false,40,i*12);}
+        GLES30.glBindVertexArray(vaos[slot]);
+        if(uploaded[slot]!=mesh){GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,buffers[slot]);GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,mesh.size,mesh.data.duplicate(),slot==0?GLES30.GL_STATIC_DRAW:GLES30.GL_DYNAMIC_DRAW);uploaded[slot]=mesh;counts[slot]=mesh.size/40;}
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES,0,counts[slot]);
     }
     @Override public void onDrawFrame(GL10 unused){
