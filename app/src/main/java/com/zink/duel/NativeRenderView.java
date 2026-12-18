@@ -14,7 +14,10 @@ public final class NativeRenderView extends GLSurfaceView {
     private volatile float cameraX=0f,cameraZ=2.4f;
     private volatile int objectCount=35;
     private volatile long shotTime;
-    private volatile int hitCount;
+    private volatile int hitCount,killCount,targetHp=100;
+    private int trackedTarget=-1;
+    public int getKillCount(){return killCount;}
+    public int getTargetHp(){return targetHp;}
     private volatile int lastHit=-1;
     public int getHitCount(){return hitCount;}
     public void fire(){shotTime=System.nanoTime();queueEvent(()->{
@@ -25,7 +28,7 @@ public final class NativeRenderView extends GLSurfaceView {
             for(int axis=0;axis<3;axis++){double d=dirs[axis],o=origins[axis]-centers[axis];if(Math.abs(d)<1e-8){if(Math.abs(o)>.35){hi=-1;break;}}else{double a=(-.35-o)/d,b=(.35-o)/d;lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));}}
             if(hi>=lo&&lo<nearest){nearest=lo;hit=i;}
         }
-        lastHit=hit;if(hit>=0)hitCount++;
+        lastHit=hit;if(hit>=0){hitCount++;if(trackedTarget!=hit){trackedTarget=hit;targetHp=100;}targetHp=Math.max(0,targetHp-25);if(targetHp==0){killCount++;trackedTarget=-1;}}
     });}
     private boolean blocked(float x,float z){if(x< -14.5f||x>14.5f||z< -24.5f||z>3.5f)return true;int col=Math.round(x/.85f)+3,row=Math.round(-z/.9f);for(int rr=row-1;rr<=row+1;rr++)for(int cc=col-1;cc<=col+1;cc++){if(rr<0||cc<0||cc>=7||rr*7+cc>=objectCount)continue;if(Math.abs(x-(cc-3)*.85f)<.55f&&Math.abs(z+rr*.9f)<.55f)return true;}return false;}
     private volatile float forwardInput,strafeInput;
