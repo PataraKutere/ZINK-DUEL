@@ -108,14 +108,14 @@ public final class NativeRenderView extends GLSurfaceView {
                 aspect=width/(float)Math.max(1,height);
             }
             @Override public void onDrawFrame(GL10 gl) {
-                long tick=System.nanoTime();float dt=Math.min(.05f,(tick-lastFrame)*1e-9f);lastFrame=tick;
-                float f=forwardInput,st=strafeInput;float norm=Math.max(1f,(float)Math.hypot(f,st));float a=yaw;
+                long tick=System.nanoTime();float dt=Math.max(0f,Math.min(.05f,(tick-lastFrame)*1e-9f));lastFrame=tick;
+                float f=forwardInput,st=strafeInput;float norm=Math.max(1f,(float)Math.hypot(f,st));float a=yaw,framePitch=pitch;
                 float nx=cameraX+(float)(Math.sin(a)*f+Math.cos(a)*st)*3f*dt/norm;
                 float nz=cameraZ+(float)(-Math.cos(a)*f+Math.sin(a)*st)*3f*dt/norm;
                 if(!blocked(nx,cameraZ))cameraX=nx;if(!blocked(cameraX,nz))cameraZ=nz;
                 GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
                 GLES30.glUseProgram(program);GLES30.glBindVertexArray(vao);
-                GLES30.glUniform1f(angleLocation,yaw);GLES30.glUniform1f(pitchLocation,pitch);
+                GLES30.glUniform1f(angleLocation,a);GLES30.glUniform1f(pitchLocation,framePitch);
                 GLES30.glUniform1f(aspectLocation,aspect);GLES30.glUniform2f(cameraLocation,cameraX,cameraZ);
                 cameraX=Math.max(-14.5f,Math.min(14.5f,cameraX));cameraZ=Math.max(-24.5f,Math.min(3.5f,cameraZ));GLES30.glUniform2f(cameraLocation,cameraX,cameraZ);
                 GLES30.glUniform1i(offsetLocation,0);GLES30.glUniform1i(hitLocation,-1);GLES30.glUniform1i(weaponLocation,0);GLES30.glUniform1i(arenaLocation,0);GLES30.glUniform1i(floorLocation,1);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,1);
