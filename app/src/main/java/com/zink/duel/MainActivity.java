@@ -229,6 +229,7 @@ public final class LocalBridge {
   super.onCreate(state);
   try {
    web=new WebView(this);
+   web.setLayerType(View.LAYER_TYPE_HARDWARE,null);
    web.setOverScrollMode(View.OVER_SCROLL_NEVER);
    web.setHorizontalScrollBarEnabled(false);
    web.setVerticalScrollBarEnabled(false);
@@ -258,6 +259,8 @@ public final class LocalBridge {
  }
  private void showError(String message){stopLanScan();stopLan();stopLocal();WebView old=web;web=null;TextView t=new TextView(this);t.setText(message);t.setTextSize(18);t.setPadding(32,32,32,32);setContentView(t);if(old!=null)try{old.destroy();}catch(RuntimeException ignored){}}
  private void preferGameRefresh(){
+   // Request the highest supported display cadence, without a game-side FPS cap.
+   if(android.os.Build.VERSION.SDK_INT>=35&&web!=null){try{web.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);}catch(RuntimeException | LinkageError ignored){}}
    try {
     android.view.Display display=android.os.Build.VERSION.SDK_INT>=30?getDisplay():getWindowManager().getDefaultDisplay();
     if(display!=null){android.view.Display.Mode current=display.getMode(),best=current;
