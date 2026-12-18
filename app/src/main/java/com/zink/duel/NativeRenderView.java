@@ -21,6 +21,8 @@ public final class NativeRenderView extends GLSurfaceView {
     public int getKillCount(){return killCount;}
     public int getTargetHp(){return targetHp;}
     private volatile int lastHit=-1;
+    private long lastHitAt;
+    private static final long HIT_FLASH_NS=150_000_000L;
     public int getHitCount(){return hitCount;}
     public void fire(){final long firedAt=System.nanoTime();final float shotYaw=yaw,shotPitch=pitch;shotTime=firedAt;queueEvent(()->{
         double dx=Math.sin(shotYaw)*Math.cos(shotPitch),dy=-Math.sin(shotPitch),dz=-Math.cos(shotYaw)*Math.cos(shotPitch);
@@ -30,7 +32,7 @@ public final class NativeRenderView extends GLSurfaceView {
             for(int axis=0;axis<3;axis++){double d=dirs[axis],o=origins[axis]-(axis==0?x:axis==1?-.3:z);if(Math.abs(d)<1e-8){if(Math.abs(o)>.35){hi=-1;break;}}else{double a=(-.35-o)/d,b=(.35-o)/d;lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));}}
             if(hi>=lo&&hi>=0&&lo<nearest){nearest=lo;hit=i;}
         }
-        lastHit=hit;if(hit>=0){hitCount++;if(targetHealth[hit]==0)targetHealth[hit]=100;targetHealth[hit]=Math.max(0,targetHealth[hit]-25);targetHp=targetHealth[hit];if(targetHp==0){killCount++;respawnAt[hit]=now+RESPAWN_NS;}}
+        lastHit=hit;if(hit>=0){lastHitAt=now;hitCount++;if(targetHealth[hit]==0)targetHealth[hit]=100;targetHealth[hit]=Math.max(0,targetHealth[hit]-25);targetHp=targetHealth[hit];if(targetHp==0){killCount++;respawnAt[hit]=now+RESPAWN_NS;}}
     });}
     private boolean blocked(float x,float z){if(x< -14.5f||x>14.5f||z< -24.5f||z>3.5f)return true;int col=Math.round(x/.85f)+3,row=Math.round(-z/.9f);for(int rr=row-1;rr<=row+1;rr++)for(int cc=col-1;cc<=col+1;cc++){if(rr<0||cc<0||cc>=7||rr*7+cc>=objectCount)continue;if(respawnAt[rr*7+cc]>System.nanoTime())continue;if(Math.abs(x-(cc-3)*.85f)<.55f&&Math.abs(z+rr*.9f)<.55f)return true;}return false;}
     private volatile float forwardInput,strafeInput;
@@ -117,7 +119,7 @@ public final class NativeRenderView extends GLSurfaceView {
                 GLES30.glUniform1f(aspectLocation,aspect);GLES30.glUniform2f(cameraLocation,cameraX,cameraZ);
                 cameraX=Math.max(-14.5f,Math.min(14.5f,cameraX));cameraZ=Math.max(-24.5f,Math.min(3.5f,cameraZ));GLES30.glUniform2f(cameraLocation,cameraX,cameraZ);
                 GLES30.glUniform1i(offsetLocation,0);GLES30.glUniform1i(hitLocation,-1);GLES30.glUniform1i(weaponLocation,0);GLES30.glUniform1i(arenaLocation,0);GLES30.glUniform1i(floorLocation,1);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,1);
-                GLES30.glUniform1i(floorLocation,0);GLES30.glUniform1i(arenaLocation,1);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,4);GLES30.glUniform1i(arenaLocation,0);GLES30.glUniform1i(hitLocation,lastHit);int count=objectCount;int first=0;for(int i=0;i<=count;i++){if(i==count||respawnAt[i]>tick){if(i>first){GLES30.glUniform1i(offsetLocation,first);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,i-first);}first=i+1;}}GLES30.glUniform1i(offsetLocation,0);
+                GLES30.glUniform1i(floorLocation,0);GLES30.glUniform1i(arenaLocation,1);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,4);GLES30.glUniform1i(arenaLocation,0);GLES30.glUniform1i(hitLocation,tick-lastHitAt<HIT_FLASH_NS?lastHit:-1);int count=objectCount;int first=0;for(int i=0;i<=count;i++){if(i==count||respawnAt[i]>tick){if(i>first){GLES30.glUniform1i(offsetLocation,first);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,i-first);}first=i+1;}}GLES30.glUniform1i(offsetLocation,0);
                 GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT);GLES30.glUniform1i(weaponLocation,1);GLES30.glUniform1f(recoilLocation,.12f*Math.max(0f,1f-(System.nanoTime()-shotTime)/140000000f));if(modelVertices>0)GLES30.glBindVertexArray(modelVao);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,modelVertices>0?modelVertices:36,1);
                 frames++;
                 long now=System.nanoTime();
