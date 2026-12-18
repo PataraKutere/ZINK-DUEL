@@ -244,7 +244,7 @@ public final class LocalBridge {
     @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){return "GET".equals(r.getMethod())?offlineAsset(r.getUrl()):null;}
     @Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame()&&trustedUrl(r.getUrl())&&!OFFLINE_PATH.equals(r.getUrl().getPath()))openOffline();}
     @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){if(r.isForMainFrame()&&trustedUrl(r.getUrl())&&!OFFLINE_PATH.equals(r.getUrl().getPath())&&e.getStatusCode()>=500)openOffline();}
-    @Override public void onPageFinished(WebView v,String url){if(trustedUrl(Uri.parse(url))&&!OFFLINE_PATH.equals(Uri.parse(url).getPath()))offlineFallback=false;}
+    @Override public void onPageFinished(WebView v,String url){if(trustedUrl(Uri.parse(url))&&!OFFLINE_PATH.equals(Uri.parse(url).getPath()))offlineFallback=false;if(trustedUrl(Uri.parse(url)))v.postDelayed(()->publishRefreshDiagnostics(),1000);}
 
     @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){Uri u=r.getUrl();return !trustedUrl(u);}
     @Override public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){showError("WebView grafik işlemi kapandı. Uygulamayı yeniden açın.");return true;}
@@ -270,6 +270,19 @@ public final class LocalBridge {
      android.view.WindowManager.LayoutParams attrs=getWindow().getAttributes();if(attrs.preferredDisplayModeId!=best.getModeId()||attrs.preferredRefreshRate!=best.getRefreshRate()){attrs.preferredDisplayModeId=best.getModeId();attrs.preferredRefreshRate=best.getRefreshRate();getWindow().setAttributes(attrs); } if(android.os.Build.VERSION.SDK_INT>=35&&web!=null){web.setRequestedFrameRate(best.getRefreshRate());getWindow().getDecorView().setRequestedFrameRate(best.getRefreshRate());}
     }
    } catch(RuntimeException | LinkageError e){android.util.Log.w("ZinkDuel","Optional refresh preference",e);}
+ }
+ private void publishRefreshDiagnostics(){
+ if(!localOrigin())return;
+ try{
+ android.view.Display d=android.os.Build.VERSION.SDK_INT>=30?getDisplay():getWindowManager().getDefaultDisplay();
+ android.os.PowerManager pm=(android.os.PowerManager)getSystemService(POWER_SERVICE);
+ org.json.JSONObject data=new org.json.JSONObject();
+ data.put("displayHz",d==null?0:d.getRefreshRate());
+ data.put("powerSave",pm!=null&&pm.isPowerSaveMode());
+ data.put("sdk",android.os.Build.VERSION.SDK_INT);
+ data.put("requestedHz",getWindow().getAttributes().preferredRefreshRate);
+ web.evaluateJavascript("window.duelNativeRefresh="+data.toString(),null);
+ }catch(Exception ignored){}
  }
  private void applyImmersive(){try{getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}catch(RuntimeException e){android.util.Log.w("ZinkDuel","Fullscreen",e);}}
  private void signal(String name){if(web!=null)try{web.evaluateJavascript("window.dispatchEvent(new Event('"+name+"'))",null);}catch(RuntimeException e){android.util.Log.w("ZinkDuel","Lifecycle",e);}}
