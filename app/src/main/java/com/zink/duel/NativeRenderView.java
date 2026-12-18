@@ -8,6 +8,13 @@ import javax.microedition.khronos.opengles.GL10;
 
 /** Isolated native renderer prototype; not yet wired to gameplay. */
 public final class NativeRenderView extends GLSurfaceView {
+    private volatile float yaw=0f;
+    private float lastX;
+    @Override public boolean onTouchEvent(android.view.MotionEvent event){
+        if(event.getActionMasked()==android.view.MotionEvent.ACTION_DOWN){lastX=event.getX();return true;}
+        if(event.getActionMasked()==android.view.MotionEvent.ACTION_MOVE){float x=event.getX();yaw+=(x-lastX)*0.006f;lastX=x;return true;}
+        return true;
+    }
     private static int shader(int type,String source){
         int id=GLES30.glCreateShader(type);GLES30.glShaderSource(id,source);GLES30.glCompileShader(id);
         int[] status=new int[1];GLES30.glGetShaderiv(id,GLES30.GL_COMPILE_STATUS,status,0);
@@ -59,7 +66,7 @@ public final class NativeRenderView extends GLSurfaceView {
             @Override public void onDrawFrame(GL10 gl) {
                 GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
                 GLES30.glUseProgram(program);GLES30.glBindVertexArray(vao);
-                GLES30.glUniform1f(angleLocation,(System.nanoTime()%6000000000L)/6000000000f*6.283185f);
+                GLES30.glUniform1f(angleLocation,yaw);
                 GLES30.glUniform1f(aspectLocation,aspect);
                 GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,35);
                 frames++;
