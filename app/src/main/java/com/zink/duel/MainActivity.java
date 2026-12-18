@@ -7,6 +7,8 @@ import android.view.View;
 import android.widget.TextView;
 public class MainActivity extends Activity {
  private WebView web;
+ private android.speech.tts.TextToSpeech headshotTts;
+ private boolean headshotTtsReady=false;
  private android.widget.FrameLayout gameRoot;
  private volatile NativeMatchView nativeMatch;
  private volatile boolean nativeMatchAuthorized=false;
@@ -267,6 +269,8 @@ g.start();
  }
 private boolean nativeTestOpen=false;
 public final class LocalBridge {
+  @JavascriptInterface public boolean announceHeadshot(float volume){if(!nativeMatchAuthorized||!headshotTtsReady)return false;runOnUiThread(()->{if(headshotTts!=null&&nativeMatchAuthorized){Bundle args=new Bundle();args.putFloat(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_VOLUME,Math.max(0f,Math.min(1f,volume)));headshotTts.speak("BOOM! HEADSHOT!",android.speech.tts.TextToSpeech.QUEUE_FLUSH,args,"zink-headshot");}});return true;}
+
   @JavascriptInterface public int nativeMatchVersion(){return 1;}
   @JavascriptInterface public int startNativeMatch(int session,boolean vsync,int width,int height){
    if(!nativeMatchAuthorized)return 0;
@@ -336,6 +340,7 @@ public final class LocalBridge {
 
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
+  headshotTts=new android.speech.tts.TextToSpeech(this,status->{if(status==android.speech.tts.TextToSpeech.SUCCESS&&headshotTts!=null){headshotTtsReady=headshotTts.setLanguage(java.util.Locale.US)>=0;headshotTts.setPitch(.72f);headshotTts.setSpeechRate(.86f);}});
   getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
   try {
    web=new WebView(this);
@@ -407,5 +412,5 @@ public final class LocalBridge {
  }
  @Override protected void onPause(){closeNativeMatch();stopLanScan();stopLocal();signal("duel-native-input-cancel");if(web!=null)web.onPause();super.onPause();}
  @Override protected void onResume(){super.onResume();nativeTestOpen=false;if(web!=null){web.onResume();preferGameRefresh();web.postDelayed(()->{if(web!=null&&hasWindowFocus())preferGameRefresh();},500);signal("duel-native-resume");}}
- @Override protected void onDestroy(){nativeMatchAuthorized=false;closeNativeMatch();stopLanScan();stopLan();stopLocal();if(web!=null){web.destroy();web=null;}super.onDestroy();}
+ @Override protected void onDestroy(){if(headshotTts!=null){headshotTts.stop();headshotTts.shutdown();headshotTts=null;}headshotTtsReady=false;nativeMatchAuthorized=false;closeNativeMatch();stopLanScan();stopLan();stopLocal();if(web!=null){web.destroy();web=null;}super.onDestroy();}
 }
