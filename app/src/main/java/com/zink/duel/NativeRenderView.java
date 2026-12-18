@@ -15,20 +15,22 @@ public final class NativeRenderView extends GLSurfaceView {
     private volatile int objectCount=35;
     private volatile long shotTime;
     private volatile int hitCount,killCount,targetHp=100;
-    private int trackedTarget=-1;
+    private final int[] targetHealth=new int[3500];
+    private final long[] respawnAt=new long[3500];
+    private static final long RESPAWN_NS=2_000_000_000L;
     public int getKillCount(){return killCount;}
     public int getTargetHp(){return targetHp;}
     private volatile int lastHit=-1;
     public int getHitCount(){return hitCount;}
     public void fire(){shotTime=System.nanoTime();queueEvent(()->{
         double dx=Math.sin(yaw)*Math.cos(pitch),dy=-Math.sin(pitch),dz=-Math.cos(yaw)*Math.cos(pitch);
-        double nearest=100;int hit=-1;
-        for(int i=0;i<objectCount;i++){double x=(i%7-3)*.85,z=-(i/7)*.9;
+        long now=System.nanoTime();double nearest=100;int hit=-1;
+        for(int i=0;i<objectCount;i++){if(respawnAt[i]>now)continue;if(respawnAt[i]!=0){respawnAt[i]=0;targetHealth[i]=100;}double x=(i%7-3)*.85,z=-(i/7)*.9;
             double lo=0,hi=nearest;double[] origins={cameraX,0,cameraZ},dirs={dx,dy,dz},centers={x,-.3,z};
             for(int axis=0;axis<3;axis++){double d=dirs[axis],o=origins[axis]-centers[axis];if(Math.abs(d)<1e-8){if(Math.abs(o)>.35){hi=-1;break;}}else{double a=(-.35-o)/d,b=(.35-o)/d;lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));}}
             if(hi>=lo&&lo<nearest){nearest=lo;hit=i;}
         }
-        lastHit=hit;if(hit>=0){hitCount++;if(trackedTarget!=hit){trackedTarget=hit;targetHp=100;}targetHp=Math.max(0,targetHp-25);if(targetHp==0){killCount++;trackedTarget=-1;}}
+        lastHit=hit;if(hit>=0){hitCount++;if(targetHealth[hit]==0)targetHealth[hit]=100;targetHealth[hit]=Math.max(0,targetHealth[hit]-25);targetHp=targetHealth[hit];if(targetHp==0){killCount++;respawnAt[hit]=now+RESPAWN_NS;}}
     });}
     private boolean blocked(float x,float z){if(x< -14.5f||x>14.5f||z< -24.5f||z>3.5f)return true;int col=Math.round(x/.85f)+3,row=Math.round(-z/.9f);for(int rr=row-1;rr<=row+1;rr++)for(int cc=col-1;cc<=col+1;cc++){if(rr<0||cc<0||cc>=7||rr*7+cc>=objectCount)continue;if(Math.abs(x-(cc-3)*.85f)<.55f&&Math.abs(z+rr*.9f)<.55f)return true;}return false;}
     private volatile float forwardInput,strafeInput;
