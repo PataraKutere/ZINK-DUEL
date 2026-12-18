@@ -1,0 +1,26 @@
+package com.zink.duel;
+import android.app.Activity;
+import android.os.Bundle;
+import android.view.*;
+import android.widget.*;
+public final class NativeBenchmarkActivity extends Activity {
+ private NativeRenderView surface;
+ @Override public void onCreate(Bundle state){
+  super.onCreate(state);
+  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
+  FrameLayout root=new FrameLayout(this);
+  TextView fps=new TextView(this);
+  fps.setTextColor(0xffffffff);fps.setTextSize(20);fps.setPadding(24,16,24,16);
+  fps.setText("Native GLES 3 • measuring");
+  surface=new NativeRenderView(this,value->fps.setText(String.format(java.util.Locale.US,"Native GLES 3 • %.1f FPS",value)));
+  root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
+  root.addView(fps,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT));
+  setContentView(root);
+  Display display=getWindowManager().getDefaultDisplay();
+  Display.Mode current=display.getMode(),best=current;
+  for(Display.Mode m:display.getSupportedModes())if(m.getPhysicalWidth()==current.getPhysicalWidth()&&m.getPhysicalHeight()==current.getPhysicalHeight()&&m.getRefreshRate()>best.getRefreshRate())best=m;
+  WindowManager.LayoutParams p=getWindow().getAttributes();p.preferredDisplayModeId=best.getModeId();p.preferredRefreshRate=best.getRefreshRate();getWindow().setAttributes(p);
+ }
+ @Override protected void onResume(){super.onResume();if(surface!=null)surface.onResume();}
+ @Override protected void onPause(){if(surface!=null)surface.onPause();super.onPause();}
+}
