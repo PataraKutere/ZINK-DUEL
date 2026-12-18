@@ -9,6 +9,8 @@ import javax.microedition.khronos.opengles.GL10;
 /** Isolated native renderer prototype; not yet wired to gameplay. */
 public final class NativeRenderView extends GLSurfaceView {
     private volatile float yaw=0f, pitch=0f;
+    private volatile long aimSnapshot;
+    private void publishAim(){aimSnapshot=((long)Float.floatToRawIntBits(yaw)<<32)|(Float.floatToRawIntBits(pitch)&0xffffffffL);}
     private float lastX,lastY;
     private final float lookSensitivity;
     private int lookPointer=-1;
@@ -25,27 +27,27 @@ public final class NativeRenderView extends GLSurfaceView {
     private long lastHitAt;
     private static final long HIT_FLASH_NS=150_000_000L;
     public int getHitCount(){return hitCount;}
-    public void fire(){final long firedAt=System.nanoTime();final float shotYaw=yaw,shotPitch=pitch;shotTime=firedAt;queueEvent(()->{
+    public void fire(){final long firedAt=System.nanoTime();final long aim=aimSnapshot;final float shotYaw=Float.intBitsToFloat((int)(aim>>>32)),shotPitch=Float.intBitsToFloat((int)aim);shotTime=firedAt;queueEvent(()->{
         double dx=Math.sin(shotYaw)*Math.cos(shotPitch),dy=-Math.sin(shotPitch),dz=-Math.cos(shotYaw)*Math.cos(shotPitch);
         long now=System.nanoTime();double nearest=100;int hit=-1;double[] origins={cameraX,0,cameraZ},dirs={dx,dy,dz};
-        for(int i=0;i<objectCount;i++){if(respawnAt[i]>now)continue;if(respawnAt[i]!=0){respawnAt[i]=0;targetHealth[i]=100;}double x=(i%7-3)*.85,z=-(i/7)*.9;
+        int count=objectCount;for(int i=0;i<count;i++){if(respawnAt[i]>now)continue;if(respawnAt[i]!=0){respawnAt[i]=0;targetHealth[i]=100;}double x=(i%7-3)*.85,z=-(i/7)*.9;
             double lo=0,hi=nearest;
             for(int axis=0;axis<3;axis++){double d=dirs[axis],o=origins[axis]-(axis==0?x:axis==1?-.3:z);if(Math.abs(d)<1e-8){if(Math.abs(o)>.35){hi=-1;break;}}else{double a=(-.35-o)/d,b=(.35-o)/d;lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));}}
             if(hi>=lo&&hi>=0&&lo<nearest){nearest=lo;hit=i;}
         }
         lastHit=hit;if(hit>=0){lastHitAt=now;hitCount++;if(targetHealth[hit]==0)targetHealth[hit]=100;targetHealth[hit]=Math.max(0,targetHealth[hit]-25);targetHp=targetHealth[hit];if(targetHp==0){killCount++;respawnAt[hit]=now+RESPAWN_NS;}}
     });}
-    private boolean blocked(float x,float z){if(x< -14.5f||x>14.5f||z< -24.5f||z>3.5f)return true;int col=Math.round(x/.85f)+3,row=Math.round(-z/.9f);for(int rr=row-1;rr<=row+1;rr++)for(int cc=col-1;cc<=col+1;cc++){if(rr<0||cc<0||cc>=7||rr*7+cc>=objectCount)continue;if(respawnAt[rr*7+cc]>System.nanoTime())continue;if(Math.abs(x-(cc-3)*.85f)<.55f&&Math.abs(z+rr*.9f)<.55f)return true;}return false;}
+    private boolean blocked(float x,float z){if(x< -14.5f||x>14.5f||z< -24.5f||z>3.5f)return true;long now=System.nanoTime();int count=objectCount;int col=Math.round(x/.85f)+3,row=Math.round(-z/.9f);for(int rr=row-1;rr<=row+1;rr++)for(int cc=col-1;cc<=col+1;cc++){if(rr<0||cc<0||cc>=7||rr*7+cc>=count)continue;if(respawnAt[rr*7+cc]>now)continue;if(Math.abs(x-(cc-3)*.85f)<.55f&&Math.abs(z+rr*.9f)<.55f)return true;}return false;}
     private volatile long movementInput;
     public void setMovement(float forward,float strafe){float f=Float.isFinite(forward)?Math.max(-1f,Math.min(1f,forward)):0f;float st=Float.isFinite(strafe)?Math.max(-1f,Math.min(1f,strafe)):0f;movementInput=((long)Float.floatToRawIntBits(f)<<32)|(Float.floatToRawIntBits(st)&0xffffffffL);}
-    @Override public void onPause(){setMovement(0,0);super.onPause();}
-    public void resetCamera(){setMovement(0,0);queueEvent(()->{cameraX=0f;cameraZ=2.4f;yaw=0f;pitch=0f;});}
+    @Override public void onPause(){setMovement(0,0);lookPointer=-1;super.onPause();}
+    public void resetCamera(){setMovement(0,0);queueEvent(()->{cameraX=0f;cameraZ=2.4f;yaw=0f;pitch=0f;publishAim();});}
     public void setObjectCount(int count){objectCount=Math.max(1,Math.min(3500,count));}
     public void move(float forward,float strafe){queueEvent(()->{float a=yaw;float nx=cameraX+(float)(Math.sin(a)*forward+Math.cos(a)*strafe);float nz=cameraZ+(float)(-Math.cos(a)*forward+Math.sin(a)*strafe);if(!blocked(nx,cameraZ))cameraX=nx;if(!blocked(cameraX,nz))cameraZ=nz;});}
     @Override public boolean onTouchEvent(android.view.MotionEvent event){
         int action=event.getActionMasked();
         if(action==android.view.MotionEvent.ACTION_DOWN){lookPointer=event.getPointerId(0);lastX=event.getX();lastY=event.getY();return true;}
-        if(action==android.view.MotionEvent.ACTION_MOVE){int i=event.findPointerIndex(lookPointer);if(i>=0){float x=event.getX(i),y=event.getY(i);yaw=(yaw+(x-lastX)*lookSensitivity)%(float)(2*Math.PI);pitch=Math.max(-1.4f,Math.min(1.4f,pitch+(y-lastY)*lookSensitivity));lastX=x;lastY=y;}return true;}
+        if(action==android.view.MotionEvent.ACTION_MOVE){int i=event.findPointerIndex(lookPointer);if(i>=0){float x=event.getX(i),y=event.getY(i);yaw=(yaw+(x-lastX)*lookSensitivity)%(float)(2*Math.PI);pitch=Math.max(-1.4f,Math.min(1.4f,pitch+(y-lastY)*lookSensitivity));publishAim();lastX=x;lastY=y;}return true;}
         if(action==android.view.MotionEvent.ACTION_CANCEL||action==android.view.MotionEvent.ACTION_UP||(action==android.view.MotionEvent.ACTION_POINTER_UP&&event.getPointerId(event.getActionIndex())==lookPointer))lookPointer=-1;
         return true;
     }
@@ -111,7 +113,7 @@ public final class NativeRenderView extends GLSurfaceView {
             }
             @Override public void onDrawFrame(GL10 gl) {
                 long tick=System.nanoTime();float dt=Math.max(0f,Math.min(.05f,(tick-lastFrame)*1e-9f));lastFrame=tick;
-                long input=movementInput;float f=Float.intBitsToFloat((int)(input>>>32)),st=Float.intBitsToFloat((int)input);float norm=Math.max(1f,(float)Math.hypot(f,st));float a=yaw,framePitch=pitch;
+                long input=movementInput;float f=Float.intBitsToFloat((int)(input>>>32)),st=Float.intBitsToFloat((int)input);float norm=Math.max(1f,(float)Math.hypot(f,st));long aim=aimSnapshot;float a=Float.intBitsToFloat((int)(aim>>>32)),framePitch=Float.intBitsToFloat((int)aim);
                 float nx=cameraX+(float)(Math.sin(a)*f+Math.cos(a)*st)*3f*dt/norm;
                 float nz=cameraZ+(float)(-Math.cos(a)*f+Math.sin(a)*st)*3f*dt/norm;
                 if(!blocked(nx,cameraZ))cameraX=nx;if(!blocked(cameraX,nz))cameraZ=nz;
