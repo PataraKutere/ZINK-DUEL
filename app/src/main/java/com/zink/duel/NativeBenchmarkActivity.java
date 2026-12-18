@@ -8,7 +8,7 @@ public final class NativeBenchmarkActivity extends Activity {
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
-  FrameLayout root=new FrameLayout(this);
+  FrameLayout root=new FrameLayout(this);root.setMotionEventSplittingEnabled(true);
   android.app.ActivityManager am=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
   if(am==null||am.getDeviceConfigurationInfo().reqGlEsVersion<0x30000){new android.app.AlertDialog.Builder(this).setMessage("Native test OpenGL ES 3.0 gerektirir.").setPositiveButton("Kapat",(d,w)->finish()).setOnCancelListener(d->finish()).show();return;}
   TextView fps=new TextView(this);
@@ -24,9 +24,14 @@ public final class NativeBenchmarkActivity extends Activity {
   setContentView(root);
   if(android.os.Build.VERSION.SDK_INT>=35){surface.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);root.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);}
   Button exit=new Button(this);exit.setText("Oyuna dön");exit.setOnClickListener(v->{startActivity(new android.content.Intent(this,MainActivity.class));finish();});root.addView(exit,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT));
-  LinearLayout movement=new LinearLayout(this);
-  String[] labels={"←","↑","↓","→"};float[][] steps={{0,-.25f},{.25f,0},{-.25f,0},{0,.25f}};
-  for(int i=0;i<labels.length;i++){final int index=i;Button b=new Button(this);b.setText(labels[i]);b.setOnTouchListener((v,event)->{int action=event.getActionMasked();if(action==MotionEvent.ACTION_DOWN){surface.setMovement(steps[index][0]*4,steps[index][1]*4);return true;}if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){surface.setMovement(0,0);if(action==MotionEvent.ACTION_UP)v.performClick();return true;}return true;});movement.addView(b);}
+  LinearLayout movement=new LinearLayout(this);movement.setMotionEventSplittingEnabled(true);
+  View joystick=new View(this){
+   private final android.graphics.Paint p=new android.graphics.Paint(3);
+   private float dx,dy;private int pointer=-1;
+   @Override protected void onDraw(android.graphics.Canvas c){float x=getWidth()/2f,y=getHeight()/2f,r=Math.min(x,y)*.8f;p.setColor(0x557fffff);c.drawCircle(x,y,r,p);p.setColor(0xaaeeeeee);c.drawCircle(x+dx*r,y+dy*r,r*.35f,p);}
+   @Override public boolean onTouchEvent(MotionEvent e){int a=e.getActionMasked();if(a==MotionEvent.ACTION_DOWN)pointer=e.getPointerId(0);if(a==MotionEvent.ACTION_CANCEL||a==MotionEvent.ACTION_UP||(a==MotionEvent.ACTION_POINTER_UP&&e.getPointerId(e.getActionIndex())==pointer)){pointer=-1;dx=dy=0;surface.setMovement(0,0);invalidate();return true;}int i=e.findPointerIndex(pointer);if(i>=0){float r=Math.max(1,Math.min(getWidth(),getHeight())*.4f);dx=(e.getX(i)-getWidth()/2f)/r;dy=(e.getY(i)-getHeight()/2f)/r;float n=Math.max(1f,(float)Math.hypot(dx,dy));dx/=n;dy/=n;surface.setMovement(-dy,dx);invalidate();}return true;}
+  };
+  int joystickSize=(int)(120*getResources().getDisplayMetrics().density);movement.addView(joystick,new LinearLayout.LayoutParams(joystickSize,joystickSize));
   Button reset=new Button(this);reset.setText("Sıfırla");reset.setOnClickListener(v->surface.resetCamera());movement.addView(reset);
   root.addView(movement,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.LEFT));
   Button load=new Button(this);load.setText("35 / 350 / 700");final int[] levels={35,350,700};final int[] selected={0};load.setOnClickListener(v->{selected[0]=(selected[0]+1)%levels.length;surface.setObjectCount(levels[selected[0]]);load.setText("Nesne: "+levels[selected[0]]);});root.addView(load,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT));
