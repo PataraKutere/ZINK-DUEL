@@ -9,6 +9,8 @@ public final class NativeBenchmarkActivity extends Activity {
   super.onCreate(state);
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
   FrameLayout root=new FrameLayout(this);
+  android.app.ActivityManager am=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
+  if(am==null||am.getDeviceConfigurationInfo().reqGlEsVersion<0x30000){new android.app.AlertDialog.Builder(this).setMessage("Native test OpenGL ES 3.0 gerektirir.").setPositiveButton("Kapat",(d,w)->finish()).setOnCancelListener(d->finish()).show();return;}
   TextView fps=new TextView(this);
   fps.setTextColor(0xffffffff);fps.setTextSize(20);fps.setPadding(24,16,24,16);
   fps.setText("Native GLES 3 • measuring");
@@ -21,7 +23,7 @@ public final class NativeBenchmarkActivity extends Activity {
   Button exit=new Button(this);exit.setText("Oyuna dön");exit.setOnClickListener(v->{startActivity(new android.content.Intent(this,MainActivity.class));finish();});root.addView(exit,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT));
   LinearLayout movement=new LinearLayout(this);
   String[] labels={"←","↑","↓","→"};float[][] steps={{0,-.25f},{.25f,0},{-.25f,0},{0,.25f}};
-  for(int i=0;i<labels.length;i++){final int index=i;Button b=new Button(this);b.setText(labels[i]);b.setOnClickListener(v->surface.move(steps[index][0],steps[index][1]));movement.addView(b);}
+  for(int i=0;i<labels.length;i++){final int index=i;Button b=new Button(this);b.setText(labels[i]);b.setOnTouchListener((v,event)->{int action=event.getActionMasked();if(action==MotionEvent.ACTION_DOWN){surface.setMovement(steps[index][0]*4,steps[index][1]*4);return true;}if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){surface.setMovement(0,0);if(action==MotionEvent.ACTION_UP)v.performClick();return true;}return true;});movement.addView(b);}
   Button reset=new Button(this);reset.setText("Sıfırla");reset.setOnClickListener(v->surface.resetCamera());movement.addView(reset);
   root.addView(movement,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.LEFT));
   Button load=new Button(this);load.setText("35 / 350 / 700");final int[] levels={35,350,700};final int[] selected={0};load.setOnClickListener(v->{selected[0]=(selected[0]+1)%levels.length;surface.setObjectCount(levels[selected[0]]);load.setText("Nesne: "+levels[selected[0]]);});root.addView(load,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT));
