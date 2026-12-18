@@ -2,16 +2,18 @@ package com.zink.duel;
 
 import java.io.IOException;
 import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
 public final class NativeRedlineTest {
     private String asset() throws IOException {
-        Path file=Path.of("src/main/assets/native/redline.grid");
+        Path file=Paths.get("src/main/assets/native/redline.grid");
         if(!Files.exists(file)) file=Path.of("app").resolve(file);
-        return Files.readString(file);
+        return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
     }
     @Test public void preservesAuthoredCoverAndStarts(){
         try{
