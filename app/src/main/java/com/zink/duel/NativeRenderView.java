@@ -13,6 +13,7 @@ public final class NativeRenderView extends GLSurfaceView {
     private int lookPointer=-1;
     private volatile float cameraX=0f,cameraZ=2.4f;
     private volatile int objectCount=35;
+    private boolean blocked(float x,float z){if(x< -14.5f||x>14.5f||z< -24.5f||z>3.5f)return true;int col=Math.round(x/.85f)+3,row=Math.round(-z/.9f);for(int rr=row-1;rr<=row+1;rr++)for(int cc=col-1;cc<=col+1;cc++){if(rr<0||cc<0||cc>=7||rr*7+cc>=objectCount)continue;if(Math.abs(x-(cc-3)*.85f)<.55f&&Math.abs(z+rr*.9f)<.55f)return true;}return false;}
     private volatile float forwardInput,strafeInput;
     public void setMovement(float forward,float strafe){forwardInput=forward;strafeInput=strafe;}
     @Override public void onPause(){setMovement(0,0);super.onPause();}
@@ -79,8 +80,9 @@ public final class NativeRenderView extends GLSurfaceView {
             @Override public void onDrawFrame(GL10 gl) {
                 long tick=System.nanoTime();float dt=Math.min(.05f,(tick-lastFrame)*1e-9f);lastFrame=tick;
                 float f=forwardInput,st=strafeInput;float norm=Math.max(1f,(float)Math.hypot(f,st));float a=yaw;
-                cameraX+=(float)(Math.sin(a)*f+Math.cos(a)*st)*3f*dt/norm;
-                cameraZ+=(float)(-Math.cos(a)*f+Math.sin(a)*st)*3f*dt/norm;
+                float nx=cameraX+(float)(Math.sin(a)*f+Math.cos(a)*st)*3f*dt/norm;
+                float nz=cameraZ+(float)(-Math.cos(a)*f+Math.sin(a)*st)*3f*dt/norm;
+                if(!blocked(nx,cameraZ))cameraX=nx;if(!blocked(cameraX,nz))cameraZ=nz;
                 GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
                 GLES30.glUseProgram(program);GLES30.glBindVertexArray(vao);
                 GLES30.glUniform1f(angleLocation,yaw);GLES30.glUniform1f(pitchLocation,pitch);
