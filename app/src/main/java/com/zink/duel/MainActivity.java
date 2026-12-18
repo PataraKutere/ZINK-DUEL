@@ -265,6 +265,8 @@ public final class LocalBridge {
  }
  private void showError(String message){stopLanScan();stopLan();stopLocal();WebView old=web;web=null;TextView t=new TextView(this);t.setText(message);t.setTextSize(18);t.setPadding(32,32,32,32);setContentView(t);if(old!=null)try{old.destroy();}catch(RuntimeException ignored){}}
  private void preferGameRefresh(){
+   if(android.os.Build.VERSION.SDK_INT>=33){try{android.app.GameManager gm=getSystemService(android.app.GameManager.class);if(gm!=null)gm.setGameState(new android.app.GameState(false,android.app.GameState.MODE_GAMEPLAY_UNINTERRUPTIBLE));}catch(RuntimeException | LinkageError ignored){}}
+
    // Request the highest supported display cadence, without a game-side FPS cap.
    if(android.os.Build.VERSION.SDK_INT>=35&&web!=null){try{web.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);getWindow().getDecorView().setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);}catch(RuntimeException | LinkageError ignored){}}
    try {
