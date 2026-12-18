@@ -52,4 +52,37 @@ public final class NativeGlbMeshTest {
     @Test(expected=IOException.class) public void rejectsNonFinitePosition() throws Exception {
         byte[] data=asset();little(data).putFloat(bin(data),Float.NaN);read(data);
     }
+    private byte[] withNode(String fields)throws Exception {
+        byte[] file=asset();
+        int bytes=little(file).getInt(12);
+        String json=new String(file,20,bytes,java.nio.charset.StandardCharsets.UTF_8).trim();
+        String changed=json.replace("\"nodes\":[{\"mesh\":0}]", "\"nodes\":[{\"mesh\":0,"+fields+"}]");
+        assertNotEquals(json,changed);
+        byte[] jsonBytes=changed.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        int len=(jsonBytes.length+3)&~3;
+        ByteBuffer newData=ByteBuffer.allocate(20+len+file.length-(20+bytes)).order(ByteOrder.LITTLE_ENDIAN);
+        newData.putInt(0x46546c67).putInt(2).putInt(newData.capacity()).putInt(len).putInt(0x4e4f534a).put(jsonBytes);
+        while(newData.position()<20+len)newData.put((byte)32);
+        newData.put(file,20+bytes,file.length-(20+bytes));
+        return newData.array();
+    }
+
+    @Test public void appliesNodeTranslationAndScale()throws Exception {
+        float[] p=read(withNode("\"translation\":[1,0,0],\"scale\":[2,1,1]")).positions;
+        assertEquals(.4f,p[0],.00001f);
+        assertEquals(1.6f,p[3],.00001f);
+    }
+
+    @Test public void appliesQuaternionAndColumnMajorMatrix()throws Exception {
+        float[] q=read(withNode("\"rotation\":[0,0,0.7071067811865476,0.7071067811865476]")).positions;
+        assertEquals(.17f,q[0],.00001f);
+        assertEquals(-.30f,q[1],.00001f);
+        float[] m=read(withNode("\"matrix\":[1,0,0,0,0,1,0,0,0,0,1,0,3,2,1,1]")).positions;
+        assertEquals(2.7f,m[0],.00001f);
+        assertEquals(1.83f,m[1],.00001f);
+    }
+
+    @Test(expected=IOException.class) public void rejectsInvalidRotation()throws Exception {
+        read(withNode("\"rotation\":[0,0,0,0]"));
+    }
 }

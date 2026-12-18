@@ -13,10 +13,13 @@ public final class NativeBenchmarkActivity extends Activity {
   android.app.ActivityManager am=(android.app.ActivityManager)getSystemService(ACTIVITY_SERVICE);
   if(am==null||am.getDeviceConfigurationInfo().reqGlEsVersion<0x30000){new android.app.AlertDialog.Builder(this).setMessage("Native test OpenGL ES 3.0 gerektirir.").setPositiveButton("Kapat",(d,w)->finish()).setOnCancelListener(d->finish()).show();return;}
   TextView fps=new TextView(this);
-  fps.setTextColor(0xffffffff);fps.setTextSize(20);fps.setPadding(24,16,24,16);
+  fps.setTextColor(0xffffffff);fps.setTextSize(15);fps.setPadding(16,10,16,10);
   fps.setText("Native GLES 3 • measuring");
   fps.setBackgroundColor(0x99000000);
-  surface=new NativeRenderView(this,value->fps.setText(String.format(java.util.Locale.US,"Native GLES 3 • %.1f FPS | Display %.1f Hz | %.2f ms | HP %d | Hits %d | Kills %d",value,getWindowManager().getDefaultDisplay().getRefreshRate(),1000f/Math.max(value,0.01f),surface==null?100:surface.getTargetHp(),surface==null?0:surface.getHitCount(),surface==null?0:surface.getKillCount())));
+  surface=new NativeRenderView(this,sample->fps.setText(String.format(java.util.Locale.US,
+      "Native GLES 3 • %.1f FPS / %.0f Hz\nP95 %.1f ms • >34 ms: %d/%d\nHP %d | İsabet %d | Eleme %d",
+      sample.fps,getWindowManager().getDefaultDisplay().getRefreshRate(),sample.p95Ms,
+      sample.slow,sample.frames,surface==null?100:surface.getTargetHp(),surface==null?0:surface.getHitCount(),surface==null?0:surface.getKillCount())));
   root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
   View cross=new View(this){private final android.graphics.Paint paint=new android.graphics.Paint(3);@Override protected void onDraw(android.graphics.Canvas c){super.onDraw(c);paint.setColor(0xffe6ffff);paint.setStrokeWidth(2f*getResources().getDisplayMetrics().density);float x=getWidth()/2f,y=getHeight()/2f;float d=getResources().getDisplayMetrics().density;float arm=15*d,gap=5*d;c.drawLine(x-arm,y,x-gap,y,paint);c.drawLine(x+gap,y,x+arm,y,paint);c.drawLine(x,y-arm,x,y-gap,paint);c.drawLine(x,y+gap,x,y+arm,paint);}};
   int crossSize=Math.round(48*getResources().getDisplayMetrics().density);root.addView(cross,new FrameLayout.LayoutParams(crossSize,crossSize,Gravity.CENTER));
