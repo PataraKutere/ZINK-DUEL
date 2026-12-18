@@ -44,7 +44,7 @@ public class MainActivity extends Activity {
  }
  private void openOnline(){
   if(web==null||!nativeOfflinePage())return;
-  if(!hasValidatedInternet()){android.widget.Toast.makeText(this,"İnternet bağlantısı bulunamadı",android.widget.Toast.LENGTH_SHORT).show();return;}
+  // Let actual navigation determine connectivity, including Wi-Fi without Android validation.
   stopLanScan();stopLan();stopLocal();offlineFallback=false;web.stopLoading();web.loadUrl("https://"+HOST+"/?app=1");
  }
  private void requestLanHost(){
@@ -253,7 +253,8 @@ public final class LocalBridge {
    });}catch(RuntimeException ignored){}
    web.setWebChromeClient(new WebChromeClient());
    web.addJavascriptInterface(new LocalBridge(),"ZinkLocal");
-   if(hasValidatedInternet())web.loadUrl("https://"+HOST+"/?app=1");else openOffline();
+   // Try the live game first; actual navigation failures trigger the offline fallback.
+   web.loadUrl("https://"+HOST+"/?app=1");
    web.post(()->applyImmersive());
   } catch(RuntimeException | LinkageError e){android.util.Log.e("ZinkDuel","Startup failure",e);showError("Açılış hatası: "+e.getClass().getSimpleName()+"\n"+String.valueOf(e.getMessage()));}
  }
