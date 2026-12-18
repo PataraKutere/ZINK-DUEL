@@ -68,7 +68,8 @@ public final class NativeRenderView extends GLSurfaceView {
         setPreserveEGLContextOnPause(true);
         setRenderer(new Renderer() {
             private long start,lastFrame;
-            private int modelVao,modelVbo,modelVertices;
+            private int modelVao,modelVbo,modelVertices,modelColorLocation;
+            private float[] modelColor={.18f,.20f,.23f};
             private int program, vao, vbo, angleLocation, aspectLocation,pitchLocation,cameraLocation;
             private float aspect=1f;
             
@@ -80,13 +81,14 @@ public final class NativeRenderView extends GLSurfaceView {
                 GLES30.glEnable(GLES30.GL_DEPTH_TEST);
                 program=GLES30.glCreateProgram();
                 int vs=shader(GLES30.GL_VERTEX_SHADER,"#version 300 es\nlayout(location=0) in vec3 p; uniform float angle; uniform float pitch; uniform float aspect; uniform vec2 cameraXZ; uniform int floorPass; uniform int arenaPass; uniform int instanceOffset; uniform int weaponPass; uniform float recoil;  out vec3 localPosition; flat out int instanceId; void main(){instanceId=gl_InstanceID+instanceOffset;localPosition=p;float c=cos(angle),s=sin(angle);vec3 world=p+vec3(float(instanceId%7-3)*0.85,-0.3,-float(instanceId/7)*0.9);if(arenaPass==1){int id=gl_InstanceID;world=id<2?vec3(p.x*45.0,p.y*5.0+0.7,p.z*0.5+(id==0?4.0:-25.0)):vec3(p.x*0.5+(id==2?-15.0:15.0),p.y*5.0+0.7,p.z*42.0-10.5);localPosition=world;}if(floorPass==1){world=vec3(p.x*90.0,-0.85+p.y*0.2,p.z*90.0-15.0);localPosition=world;}world.xz-=cameraXZ;vec3 q=vec3(c*world.x+s*world.z,world.y,-s*world.x+c*world.z);float cp=cos(pitch),sp=sin(pitch);q=vec3(q.x,cp*q.y-sp*q.z,sp*q.y+cp*q.z);if(weaponPass==1){q=vec3(p.x*0.22+0.24,p.y*0.20-0.24,p.z*0.8-0.75+recoil);localPosition=p;}float depth=-q.z;gl_Position=vec4(q.x*2.2/aspect,q.y*2.2,1.002002*depth-0.2002002,depth);}");
-                int fs=shader(GLES30.GL_FRAGMENT_SHADER,"#version 300 es\nprecision mediump float; in vec3 localPosition; flat in int instanceId; uniform int hitId; uniform int floorPass; uniform int weaponPass; out vec4 color; void main(){vec3 n=normalize(cross(dFdx(localPosition),dFdy(localPosition)));float light=0.35+0.65*abs(dot(n,normalize(vec3(0.4,0.8,0.6))));vec3 base=vec3(0.25,0.75,0.85);if(floorPass==1){float tile=mod(floor(localPosition.x)+floor(localPosition.z),2.0);base=mix(vec3(0.20),vec3(0.27),tile);}if(floorPass==0&&weaponPass==0&&instanceId==hitId)base=vec3(0.9,0.3,0.12);if(weaponPass==1)base=vec3(0.18,0.20,0.23);color=vec4(base*light,1.0);}");
+                int fs=shader(GLES30.GL_FRAGMENT_SHADER,"#version 300 es\nprecision mediump float; in vec3 localPosition; flat in int instanceId; uniform int hitId; uniform int floorPass; uniform int weaponPass; uniform vec3 modelColor; out vec4 color; void main(){vec3 n=normalize(cross(dFdx(localPosition),dFdy(localPosition)));float light=0.35+0.65*abs(dot(n,normalize(vec3(0.4,0.8,0.6))));vec3 base=vec3(0.25,0.75,0.85);if(floorPass==1){float tile=mod(floor(localPosition.x)+floor(localPosition.z),2.0);base=mix(vec3(0.20),vec3(0.27),tile);}if(floorPass==0&&weaponPass==0&&instanceId==hitId)base=vec3(0.9,0.3,0.12);if(weaponPass==1)base=modelColor;color=vec4(base*light,1.0);}");
                 GLES30.glAttachShader(program,vs);GLES30.glAttachShader(program,fs);GLES30.glLinkProgram(program);
                 int[] status=new int[1];GLES30.glGetProgramiv(program,GLES30.GL_LINK_STATUS,status,0);if(status[0]==0){String log=GLES30.glGetProgramInfoLog(program);GLES30.glDeleteShader(vs);GLES30.glDeleteShader(fs);GLES30.glDeleteProgram(program);throw new IllegalStateException(log);}
                 angleLocation=GLES30.glGetUniformLocation(program,"angle");pitchLocation=GLES30.glGetUniformLocation(program,"pitch");
                 aspectLocation=GLES30.glGetUniformLocation(program,"aspect");cameraLocation=GLES30.glGetUniformLocation(program,"cameraXZ");floorLocation=GLES30.glGetUniformLocation(program,"floorPass");arenaLocation=GLES30.glGetUniformLocation(program,"arenaPass");weaponLocation=GLES30.glGetUniformLocation(program,"weaponPass");recoilLocation=GLES30.glGetUniformLocation(program,"recoil");hitLocation=GLES30.glGetUniformLocation(program,"hitId");offsetLocation=GLES30.glGetUniformLocation(program,"instanceOffset");
                 
                 GLES30.glDeleteShader(vs);GLES30.glDeleteShader(fs);
+                modelColorLocation=GLES30.glGetUniformLocation(program,"modelColor");
                 float[] vertices={
                   -.35f,-.35f,.35f,.35f,-.35f,.35f,.35f,.35f,.35f, -.35f,-.35f,.35f,.35f,.35f,.35f,-.35f,.35f,.35f,
                   -.35f,-.35f,-.35f,-.35f,.35f,-.35f,.35f,.35f,-.35f, -.35f,-.35f,-.35f,.35f,.35f,-.35f,.35f,-.35f,-.35f,
@@ -99,13 +101,26 @@ public final class NativeRenderView extends GLSurfaceView {
                 GLES30.glGenBuffers(1,ids,0);vbo=ids[0];GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,vbo);GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,vertices.length*4,data,GLES30.GL_STATIC_DRAW);
                 GLES30.glVertexAttribPointer(0,3,GLES30.GL_FLOAT,false,12,0);GLES30.glEnableVertexAttribArray(0);
                 modelVertices=0;
-                try(java.io.InputStream in=context.getAssets().open("native/weapon.obj");java.io.Reader reader=new java.io.InputStreamReader(in,java.nio.charset.StandardCharsets.UTF_8)){
-                    float[] mesh=NativeObjMesh.read(reader);
+                float[] mesh=null;
+                modelColor=new float[]{.18f,.20f,.23f};
+                try(java.io.InputStream in=context.getAssets().open("native/weapon.glb")){
+                    NativeGlbMesh model=NativeGlbMesh.read(in);
+                    mesh=model.positions;modelColor=model.color;
+                }catch(java.io.IOException | IllegalArgumentException glbError){
+                    android.util.Log.w("ZinkNative","GLB unavailable; trying OBJ",glbError);
+                    try(java.io.InputStream in=context.getAssets().open("native/weapon.obj");
+                        java.io.Reader reader=new java.io.InputStreamReader(in,java.nio.charset.StandardCharsets.UTF_8)){
+                        mesh=NativeObjMesh.read(reader);
+                    }catch(java.io.IOException | IllegalArgumentException objError){
+                        android.util.Log.w("ZinkNative","Using fallback weapon geometry",objError);
+                    }
+                }
+                if(mesh!=null){
                     java.nio.FloatBuffer mb=java.nio.ByteBuffer.allocateDirect(mesh.length*4).order(java.nio.ByteOrder.nativeOrder()).asFloatBuffer();mb.put(mesh).position(0);
                     GLES30.glGenVertexArrays(1,ids,0);modelVao=ids[0];GLES30.glBindVertexArray(modelVao);
                     GLES30.glGenBuffers(1,ids,0);modelVbo=ids[0];GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,modelVbo);GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,mesh.length*4,mb,GLES30.GL_STATIC_DRAW);
                     GLES30.glVertexAttribPointer(0,3,GLES30.GL_FLOAT,false,12,0);GLES30.glEnableVertexAttribArray(0);modelVertices=mesh.length/3;
-                }catch(java.io.IOException | IllegalArgumentException e){android.util.Log.w("ZinkNative","Using fallback weapon geometry",e);}
+                }
                 start=System.nanoTime();lastFrame=start;
                 frames=0;
             }
@@ -124,7 +139,7 @@ public final class NativeRenderView extends GLSurfaceView {
                 cameraX=Math.max(-14.5f,Math.min(14.5f,cameraX));cameraZ=Math.max(-24.5f,Math.min(3.5f,cameraZ));GLES30.glUniform2f(cameraLocation,cameraX,cameraZ);
                 GLES30.glUniform1i(offsetLocation,0);GLES30.glUniform1i(hitLocation,-1);GLES30.glUniform1i(weaponLocation,0);GLES30.glUniform1i(arenaLocation,0);GLES30.glUniform1i(floorLocation,1);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,1);
                 GLES30.glUniform1i(floorLocation,0);GLES30.glUniform1i(arenaLocation,1);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,4);GLES30.glUniform1i(arenaLocation,0);GLES30.glUniform1i(hitLocation,tick-lastHitAt<HIT_FLASH_NS?lastHit:-1);int count=objectCount;int first=0;for(int i=0;i<=count;i++){if(i<count&&respawnAt[i]!=0&&respawnAt[i]<=tick){respawnAt[i]=0;targetHealth[i]=100;}if(i==count||respawnAt[i]>tick){if(i>first){GLES30.glUniform1i(offsetLocation,first);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,i-first);}first=i+1;}}GLES30.glUniform1i(offsetLocation,0);
-                GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT);GLES30.glUniform1i(weaponLocation,1);GLES30.glUniform1f(recoilLocation,.12f*Math.max(0f,Math.min(1f,1f-(tick-shotTime)/140000000f)));if(modelVertices>0)GLES30.glBindVertexArray(modelVao);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,modelVertices>0?modelVertices:36,1);
+                GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT);GLES30.glUniform1i(weaponLocation,1);GLES30.glUniform3fv(modelColorLocation,1,modelColor,0);GLES30.glUniform1f(recoilLocation,.12f*Math.max(0f,Math.min(1f,1f-(tick-shotTime)/140000000f)));if(modelVertices>0)GLES30.glBindVertexArray(modelVao);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,modelVertices>0?modelVertices:36,1);
                 frames++;
                 long now=System.nanoTime();
                 long elapsed=now-start;
