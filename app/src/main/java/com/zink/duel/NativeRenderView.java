@@ -17,6 +17,7 @@ public final class NativeRenderView extends GLSurfaceView {
     private volatile float cameraX=0f,cameraZ=2.4f;
     private volatile int objectCount=35;
     private volatile long shotTime;
+    private static final long FIRE_INTERVAL_NS=100_000_000L;
     private volatile int hitCount,killCount,targetHp=100;
     private final int[] targetHealth=new int[3500];
     private final long[] respawnAt=new long[3500];
@@ -27,8 +28,8 @@ public final class NativeRenderView extends GLSurfaceView {
     private long lastHitAt;
     private static final long HIT_FLASH_NS=150_000_000L;
     public int getHitCount(){return hitCount;}
-    public void fire(){final long firedAt=System.nanoTime();final long aim=aimSnapshot;final float shotYaw=Float.intBitsToFloat((int)(aim>>>32)),shotPitch=Float.intBitsToFloat((int)aim);shotTime=firedAt;queueEvent(()->{
-        double dx=Math.sin(shotYaw)*Math.cos(shotPitch),dy=-Math.sin(shotPitch),dz=-Math.cos(shotYaw)*Math.cos(shotPitch);
+    public synchronized void fire(){final long firedAt=System.nanoTime();if(shotTime!=0&&firedAt-shotTime<FIRE_INTERVAL_NS)return;final long aim=aimSnapshot;final float shotYaw=Float.intBitsToFloat((int)(aim>>>32)),shotPitch=Float.intBitsToFloat((int)aim);shotTime=firedAt;queueEvent(()->{
+        double cp=Math.cos(shotPitch),dx=Math.sin(shotYaw)*cp,dy=-Math.sin(shotPitch),dz=-Math.cos(shotYaw)*cp;
         long now=System.nanoTime();double nearest=100;int hit=-1;double[] origins={cameraX,0,cameraZ},dirs={dx,dy,dz};
         int count=objectCount;for(int i=0;i<count;i++){if(respawnAt[i]>now)continue;if(respawnAt[i]!=0){respawnAt[i]=0;targetHealth[i]=100;}double x=(i%7-3)*.85,z=-(i/7)*.9;
             double lo=0,hi=nearest;
@@ -48,7 +49,7 @@ public final class NativeRenderView extends GLSurfaceView {
         int action=event.getActionMasked();
         if(action==android.view.MotionEvent.ACTION_DOWN){lookPointer=event.getPointerId(0);lastX=event.getX();lastY=event.getY();return true;}
         if(action==android.view.MotionEvent.ACTION_MOVE){int i=event.findPointerIndex(lookPointer);if(i>=0){float x=event.getX(i),y=event.getY(i);yaw=(yaw+(x-lastX)*lookSensitivity)%(float)(2*Math.PI);pitch=Math.max(-1.4f,Math.min(1.4f,pitch+(y-lastY)*lookSensitivity));publishAim();lastX=x;lastY=y;}return true;}
-        if(action==android.view.MotionEvent.ACTION_CANCEL||action==android.view.MotionEvent.ACTION_UP||(action==android.view.MotionEvent.ACTION_POINTER_UP&&event.getPointerId(event.getActionIndex())==lookPointer))lookPointer=-1;
+        if(action==android.view.MotionEvent.ACTION_CANCEL||action==android.view.MotionEvent.ACTION_UP)lookPointer=-1;else if(action==android.view.MotionEvent.ACTION_POINTER_UP&&event.getPointerId(event.getActionIndex())==lookPointer){int next=event.getActionIndex()==0?1:0;if(next<event.getPointerCount()){lookPointer=event.getPointerId(next);lastX=event.getX(next);lastY=event.getY(next);}else lookPointer=-1;}
         return true;
     }
     private static int shader(int type,String source){
@@ -113,7 +114,7 @@ public final class NativeRenderView extends GLSurfaceView {
             }
             @Override public void onDrawFrame(GL10 gl) {
                 long tick=System.nanoTime();float dt=Math.max(0f,Math.min(.05f,(tick-lastFrame)*1e-9f));lastFrame=tick;
-                long input=movementInput;float f=Float.intBitsToFloat((int)(input>>>32)),st=Float.intBitsToFloat((int)input);float norm=Math.max(1f,(float)Math.hypot(f,st));long aim=aimSnapshot;float a=Float.intBitsToFloat((int)(aim>>>32)),framePitch=Float.intBitsToFloat((int)aim);
+                long input=movementInput;float f=Float.intBitsToFloat((int)(input>>>32)),st=Float.intBitsToFloat((int)input);float norm=Math.max(1f,(float)Math.sqrt(f*f+st*st));long aim=aimSnapshot;float a=Float.intBitsToFloat((int)(aim>>>32)),framePitch=Float.intBitsToFloat((int)aim);
                 if(f!=0f||st!=0f){float sin=(float)Math.sin(a),cos=(float)Math.cos(a),step=3f*dt/norm;float nx=cameraX+(sin*f+cos*st)*step;float nz=cameraZ+(-cos*f+sin*st)*step;if(!blocked(nx,cameraZ))cameraX=nx;if(!blocked(cameraX,nz))cameraZ=nz;}
                 GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
                 GLES30.glUseProgram(program);GLES30.glBindVertexArray(vao);
@@ -122,7 +123,7 @@ public final class NativeRenderView extends GLSurfaceView {
                 cameraX=Math.max(-14.5f,Math.min(14.5f,cameraX));cameraZ=Math.max(-24.5f,Math.min(3.5f,cameraZ));GLES30.glUniform2f(cameraLocation,cameraX,cameraZ);
                 GLES30.glUniform1i(offsetLocation,0);GLES30.glUniform1i(hitLocation,-1);GLES30.glUniform1i(weaponLocation,0);GLES30.glUniform1i(arenaLocation,0);GLES30.glUniform1i(floorLocation,1);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,1);
                 GLES30.glUniform1i(floorLocation,0);GLES30.glUniform1i(arenaLocation,1);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,4);GLES30.glUniform1i(arenaLocation,0);GLES30.glUniform1i(hitLocation,tick-lastHitAt<HIT_FLASH_NS?lastHit:-1);int count=objectCount;int first=0;for(int i=0;i<=count;i++){if(i==count||respawnAt[i]>tick){if(i>first){GLES30.glUniform1i(offsetLocation,first);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,36,i-first);}first=i+1;}}GLES30.glUniform1i(offsetLocation,0);
-                GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT);GLES30.glUniform1i(weaponLocation,1);GLES30.glUniform1f(recoilLocation,.12f*Math.max(0f,1f-(tick-shotTime)/140000000f));if(modelVertices>0)GLES30.glBindVertexArray(modelVao);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,modelVertices>0?modelVertices:36,1);
+                GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT);GLES30.glUniform1i(weaponLocation,1);GLES30.glUniform1f(recoilLocation,.12f*Math.max(0f,Math.min(1f,1f-(tick-shotTime)/140000000f)));if(modelVertices>0)GLES30.glBindVertexArray(modelVao);GLES30.glDrawArraysInstanced(GLES30.GL_TRIANGLES,0,modelVertices>0?modelVertices:36,1);
                 frames++;
                 long now=System.nanoTime();
                 long elapsed=now-start;
