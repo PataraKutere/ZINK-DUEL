@@ -5,6 +5,7 @@ import android.view.*;
 import android.widget.*;
 public final class NativeBenchmarkActivity extends Activity {
  private NativeRenderView surface;
+ private void requestFastDisplay(){if(surface==null)return;Display display=getWindowManager().getDefaultDisplay();Display.Mode current=display.getMode(),best=current;for(Display.Mode m:display.getSupportedModes())if(m.getPhysicalWidth()==current.getPhysicalWidth()&&m.getPhysicalHeight()==current.getPhysicalHeight()&&m.getRefreshRate()>best.getRefreshRate())best=m;WindowManager.LayoutParams p=getWindow().getAttributes();p.preferredDisplayModeId=best.getModeId();p.preferredRefreshRate=best.getRefreshRate();getWindow().setAttributes(p);if(android.os.Build.VERSION.SDK_INT>=35)surface.setRequestedFrameRate(best.getRefreshRate());}
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -15,14 +16,14 @@ public final class NativeBenchmarkActivity extends Activity {
   fps.setTextColor(0xffffffff);fps.setTextSize(20);fps.setPadding(24,16,24,16);
   fps.setText("Native GLES 3 • measuring");
   fps.setBackgroundColor(0x99000000);
-  surface=new NativeRenderView(this,value->fps.setText(String.format(java.util.Locale.US,"Native GLES 3 • %.1f FPS | Display %.1f Hz | %.2f ms | HP %d | Hits %d | Kills %d",value,getWindowManager().getDefaultDisplay().getRefreshRate(),1000f/Math.max(value,0.01f),surface.getTargetHp(),surface.getHitCount(),surface.getKillCount())));
+  surface=new NativeRenderView(this,value->fps.setText(String.format(java.util.Locale.US,"Native GLES 3 • %.1f FPS | Display %.1f Hz | %.2f ms | HP %d | Hits %d | Kills %d",value,getWindowManager().getDefaultDisplay().getRefreshRate(),1000f/Math.max(value,0.01f),surface==null?100:surface.getTargetHp(),surface==null?0:surface.getHitCount(),surface==null?0:surface.getKillCount())));
   root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
   View cross=new View(this){private final android.graphics.Paint paint=new android.graphics.Paint(3);@Override protected void onDraw(android.graphics.Canvas c){super.onDraw(c);paint.setColor(0xffe6ffff);paint.setStrokeWidth(2f*getResources().getDisplayMetrics().density);float x=getWidth()/2f,y=getHeight()/2f;float d=getResources().getDisplayMetrics().density;float arm=15*d,gap=5*d;c.drawLine(x-arm,y,x-gap,y,paint);c.drawLine(x+gap,y,x+arm,y,paint);c.drawLine(x,y-arm,x,y-gap,paint);c.drawLine(x,y+gap,x,y+arm,paint);}};
   int crossSize=Math.round(48*getResources().getDisplayMetrics().density);root.addView(cross,new FrameLayout.LayoutParams(crossSize,crossSize,Gravity.CENTER));
   Button fire=new Button(this);fire.setText("ATEŞ");fire.setOnClickListener(v->surface.fire());fire.setOnTouchListener((v,e)->{int action=e.getActionMasked();if(action==MotionEvent.ACTION_DOWN){surface.fire();v.setPressed(true);return true;}if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){v.setPressed(false);return true;}return true;});FrameLayout.LayoutParams fireParams=new FrameLayout.LayoutParams(-2,-2,Gravity.RIGHT|Gravity.CENTER_VERTICAL);fireParams.rightMargin=24;root.addView(fire,fireParams);
   root.addView(fps,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT));
   setContentView(root);
-  if(android.os.Build.VERSION.SDK_INT>=35){surface.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);root.setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);}
+  requestFastDisplay();
   Button exit=new Button(this);exit.setText("Oyuna dön");exit.setOnClickListener(v->{startActivity(new android.content.Intent(this,MainActivity.class));finish();});root.addView(exit,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT));
   LinearLayout movement=new LinearLayout(this);movement.setMotionEventSplittingEnabled(true);
   View joystick=new View(this){
@@ -35,12 +36,9 @@ public final class NativeBenchmarkActivity extends Activity {
   Button reset=new Button(this);reset.setText("Sıfırla");reset.setOnClickListener(v->surface.resetCamera());movement.addView(reset);
   root.addView(movement,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.LEFT));
   Button load=new Button(this);load.setText("35 / 350 / 700");final int[] levels={35,350,700};final int[] selected={0};load.setOnClickListener(v->{selected[0]=(selected[0]+1)%levels.length;surface.setObjectCount(levels[selected[0]]);load.setText("Nesne: "+levels[selected[0]]);});root.addView(load,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT));
-  Display display=getWindowManager().getDefaultDisplay();
-  Display.Mode current=display.getMode(),best=current;
-  for(Display.Mode m:display.getSupportedModes())if(m.getPhysicalWidth()==current.getPhysicalWidth()&&m.getPhysicalHeight()==current.getPhysicalHeight()&&m.getRefreshRate()>best.getRefreshRate())best=m;
-  WindowManager.LayoutParams p=getWindow().getAttributes();p.preferredDisplayModeId=best.getModeId();p.preferredRefreshRate=best.getRefreshRate();getWindow().setAttributes(p);
-  if(android.os.Build.VERSION.SDK_INT>=35){surface.setRequestedFrameRate(best.getRefreshRate());root.setRequestedFrameRate(best.getRefreshRate());}
+  
  }
- @Override protected void onResume(){super.onResume();if(surface!=null)surface.onResume();}
+ @Override protected void onResume(){super.onResume();if(surface!=null){surface.onResume();requestFastDisplay();}}
+ @Override public void onWindowFocusChanged(boolean focused){super.onWindowFocusChanged(focused);if(focused)requestFastDisplay();else if(surface!=null)surface.setMovement(0,0);}
  @Override protected void onPause(){if(surface!=null)surface.onPause();super.onPause();}
 }
