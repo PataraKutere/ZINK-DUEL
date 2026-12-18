@@ -12,6 +12,7 @@ public final class NativeBenchmarkActivity extends Activity {
   TextView fps=new TextView(this);
   fps.setTextColor(0xffffffff);fps.setTextSize(20);fps.setPadding(24,16,24,16);
   fps.setText("Native GLES 3 • measuring");
+  fps.setBackgroundColor(0x99000000);
   surface=new NativeRenderView(this,value->fps.setText(String.format(java.util.Locale.US,"Native GLES 3 • %.1f FPS | Display %.1f Hz | %.2f ms",value,getWindowManager().getDefaultDisplay().getRefreshRate(),1000f/Math.max(value,0.01f))));
   root.addView(surface,new FrameLayout.LayoutParams(-1,-1));
   root.addView(fps,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT));
