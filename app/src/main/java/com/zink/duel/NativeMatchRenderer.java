@@ -28,6 +28,7 @@ final class NativeMatchRenderer implements GLSurfaceView.Renderer {
     volatile long enemyCpuNanos, noEnemyCpuNanos;
     volatile int frameDrawCalls, frameUploadBytes;
     private int currentDrawCalls,currentUploadBytes;
+    private final int[] bufferCapacity=new int[5];
     private static final float[] IDENTITY={1,0,0,0,1,0,0,0,1},ZERO={0,0,0},GUNCAM={0,0,0,1,0,0,0,1,0,0,0,1,1,1};
     NativeMatchRenderer(Context context,boolean vsync){this.context=context.getApplicationContext();this.vsync=vsync;}
     void submit(NativeMatchPackets.Frame frame){latest.set(frame);}
@@ -43,7 +44,7 @@ final class NativeMatchRenderer implements GLSurfaceView.Renderer {
     private void fail(Exception e){failed=true;ready=false;android.util.Log.e("ZinkNativeMatch","GLES match fallback",e);}
     @Override public void onSurfaceCreated(GL10 unused,EGLConfig config){
         ready=false;lightWidth=0;lightHeight=0;lastDrawn=0;lastDrawNanos=0;requestedInterval=-1;swapInterval=-1;
-        java.util.Arrays.fill(uploaded,null);java.util.Arrays.fill(counts,0);
+        java.util.Arrays.fill(uploaded,null);java.util.Arrays.fill(counts,0);java.util.Arrays.fill(bufferCapacity,0);
         try{
             int vert=shader(GLES30.GL_VERTEX_SHADER,read("match.vert")),frag=shader(GLES30.GL_FRAGMENT_SHADER,read("match.frag"));
             program=GLES30.glCreateProgram();GLES30.glAttachShader(program,vert);GLES30.glAttachShader(program,frag);GLES30.glLinkProgram(program);
@@ -67,7 +68,7 @@ final class NativeMatchRenderer implements GLSurfaceView.Renderer {
         NativeMatchPackets.Mesh mesh=f.meshes[slot];if(mesh==null)return;
         if(mesh.size==0)return;
         GLES30.glBindVertexArray(vaos[slot]);
-        if(uploaded[slot]!=mesh){GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,buffers[slot]);GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,mesh.size,mesh.data.duplicate(),slot==0?GLES30.GL_STATIC_DRAW:GLES30.GL_STREAM_DRAW);uploaded[slot]=mesh;counts[slot]=mesh.size/40;currentUploadBytes+=mesh.size;}
+        if(uploaded[slot]!=mesh){GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,buffers[slot]);if(slot==0){GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,mesh.size,mesh.data.duplicate(),GLES30.GL_STATIC_DRAW);}else{int capacity=bufferCapacity[slot];if(capacity<mesh.size){capacity=Math.max(mesh.size,Math.max(4096,capacity*2));bufferCapacity[slot]=capacity;}GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,capacity,null,GLES30.GL_STREAM_DRAW);GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER,0,mesh.size,mesh.data.duplicate());}uploaded[slot]=mesh;counts[slot]=mesh.size/40;currentUploadBytes+=mesh.size;}
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES,0,counts[slot]);currentDrawCalls++;
     }
     @Override public void onDrawFrame(GL10 unused){
