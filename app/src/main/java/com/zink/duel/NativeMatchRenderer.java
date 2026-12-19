@@ -54,6 +54,7 @@ final class NativeMatchRenderer implements GLSurfaceView.Renderer {
             GLES30.glGenBuffers(5,buffers,0);GLES30.glGenVertexArrays(5,vaos,0);for(int slot=0;slot<5;slot++){GLES30.glBindVertexArray(vaos[slot]);GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,buffers[slot]);for(int i=0;i<4;i++){GLES30.glEnableVertexAttribArray(attrs[i]);GLES30.glVertexAttribPointer(attrs[i],i==3?1:3,GLES30.GL_FLOAT,false,40,i*12);}}GLES30.glBindVertexArray(0);int[] names2=new int[1];GLES30.glGenTextures(1,names2,0);texture=names2[0];
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,texture);GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D,GLES30.GL_TEXTURE_MIN_FILTER,GLES30.GL_LINEAR);GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D,GLES30.GL_TEXTURE_MAG_FILTER,GLES30.GL_LINEAR);GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D,GLES30.GL_TEXTURE_WRAP_S,GLES30.GL_CLAMP_TO_EDGE);GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D,GLES30.GL_TEXTURE_WRAP_T,GLES30.GL_CLAMP_TO_EDGE);
             GLES30.glEnable(GLES30.GL_DEPTH_TEST);GLES30.glDepthFunc(GLES30.GL_LEQUAL);GLES30.glDisable(GLES30.GL_CULL_FACE);GLES30.glClearColor(.65f,.73f,.78f,1f);
+            GLES30.glUseProgram(program);GLES30.glActiveTexture(GLES30.GL_TEXTURE0);GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,texture);GLES30.glUniform1i(uLight,0);
             check();ready=true;
         }catch(Exception e){fail(e);}
     }
@@ -64,6 +65,7 @@ final class NativeMatchRenderer implements GLSurfaceView.Renderer {
     private void model(float[] m){GLES30.glUniformMatrix3fv(uModel,1,false,m==null?IDENTITY:m,0);GLES30.glUniform3fv(uOffset,1,m==null?ZERO:m,m==null?0:9);}
     private void draw(NativeMatchPackets.Frame f,int slot){
         NativeMatchPackets.Mesh mesh=f.meshes[slot];if(mesh==null)return;
+        if(mesh.size==0)return;
         GLES30.glBindVertexArray(vaos[slot]);
         if(uploaded[slot]!=mesh){GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,buffers[slot]);GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,mesh.size,mesh.data.duplicate(),slot==0?GLES30.GL_STATIC_DRAW:GLES30.GL_STREAM_DRAW);uploaded[slot]=mesh;counts[slot]=mesh.size/40;currentUploadBytes+=mesh.size;}
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES,0,counts[slot]);currentDrawCalls++;
@@ -73,8 +75,7 @@ final class NativeMatchRenderer implements GLSurfaceView.Renderer {
         try{
             interval();NativeMatchPackets.Frame f=latest.get();if(f==null)return;
             long cpuStart=System.nanoTime();currentDrawCalls=0;currentUploadBytes=0;
-            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT|GLES30.GL_DEPTH_BUFFER_BIT);GLES30.glUseProgram(program);
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE0);GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,texture);GLES30.glUniform1i(uLight,0);
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT|GLES30.GL_DEPTH_BUFFER_BIT);
             NativeMatchPackets.Mesh light=f.meshes[5];if(uploaded[5]!=light){if(lightWidth!=f.width||lightHeight!=f.height){GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D,0,GLES30.GL_RGBA,f.width,f.height,0,GLES30.GL_RGBA,GLES30.GL_UNSIGNED_BYTE,light.data.duplicate());lightWidth=f.width;lightHeight=f.height;}else{GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D,0,0,0,f.width,f.height,GLES30.GL_RGBA,GLES30.GL_UNSIGNED_BYTE,light.data.duplicate());}uploaded[5]=light;}
             GLES30.glUniform1f(uTime,f.time);GLES30.glUniform3fv(uSun,1,f.light,0);GLES30.glUniform3fv(uTint,1,f.light,3);GLES30.glUniform3fv(uFog,1,f.light,6);GLES30.glUniform1f(uAmbient,f.light[9]);
             GLES30.glUniform1f(uScene,1);cam(f.camera);model(null);draw(f,0);if(f.enemy!=null){model(f.enemy);draw(f,1);model(null);}draw(f,2);draw(f,3);
