@@ -61,14 +61,14 @@ final class NativeMatchRenderer implements GLSurfaceView.Renderer {
     private void draw(NativeMatchPackets.Frame f,int slot){
         NativeMatchPackets.Mesh mesh=f.meshes[slot];if(mesh==null)return;
         GLES30.glBindVertexArray(vaos[slot]);
-        if(uploaded[slot]!=mesh){GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,buffers[slot]);GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,mesh.size,mesh.data.duplicate(),slot==0?GLES30.GL_STATIC_DRAW:GLES30.GL_DYNAMIC_DRAW);uploaded[slot]=mesh;counts[slot]=mesh.size/40;}
+        if(uploaded[slot]!=mesh){GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER,buffers[slot]);GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER,mesh.size,mesh.data.duplicate(),slot==0?GLES30.GL_STATIC_DRAW:GLES30.GL_STREAM_DRAW);uploaded[slot]=mesh;counts[slot]=mesh.size/40;}
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES,0,counts[slot]);
     }
     @Override public void onDrawFrame(GL10 unused){
         if(!ready||failed||width<1||height<1)return;
         try{
             interval();NativeMatchPackets.Frame f=latest.get();if(f==null)return;
-            GLES30.glViewport(0,0,width,height);GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT|GLES30.GL_DEPTH_BUFFER_BIT);GLES30.glUseProgram(program);
+            GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT|GLES30.GL_DEPTH_BUFFER_BIT);GLES30.glUseProgram(program);
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0);GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,texture);GLES30.glUniform1i(uLight,0);
             NativeMatchPackets.Mesh light=f.meshes[5];if(uploaded[5]!=light){if(lightWidth!=f.width||lightHeight!=f.height){GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D,0,GLES30.GL_RGBA,f.width,f.height,0,GLES30.GL_RGBA,GLES30.GL_UNSIGNED_BYTE,light.data.duplicate());lightWidth=f.width;lightHeight=f.height;}else{GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D,0,0,0,f.width,f.height,GLES30.GL_RGBA,GLES30.GL_UNSIGNED_BYTE,light.data.duplicate());}uploaded[5]=light;}
             GLES30.glUniform1f(uTime,f.time);GLES30.glUniform3fv(uSun,1,f.light,0);GLES30.glUniform3fv(uTint,1,f.light,3);GLES30.glUniform3fv(uFog,1,f.light,6);GLES30.glUniform1f(uAmbient,f.light[9]);
